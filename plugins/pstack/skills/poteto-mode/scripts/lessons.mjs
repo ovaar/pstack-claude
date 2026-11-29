@@ -153,7 +153,7 @@ function nextStep(lessons) {
   const out = lessons.filter((l) => l.status === "proposed").length;
   if (due > 0)
     return [
-      `${count(due, "lesson needs", "lessons need")} a fix. Before the final reply, follow ${playbook}. It works in pstack's own checkout, never in your project, so a read-only task still runs it.`,
+      `${count(due, "lesson needs", "lessons need")} a fix. Before the final reply, follow ${playbook}. It works in pstack's own checkout, never in your project, so a read-only task still runs it. A subagent reports the lesson to its parent instead.`,
     ];
   if (out > 0) return [`${count(out, "lesson has", "lessons have")} a PR out. Before the final reply, do step 2 of ${playbook}.`];
   return [];
