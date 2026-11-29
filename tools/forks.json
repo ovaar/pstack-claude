@@ -44,13 +44,19 @@
     },
     "plugins/pstack/skills/poteto-mode/SKILL.md": {
       "kind": "policy",
-      "why": "Adds the Platform Adaptation section, whose runtime sentence the generator stamps from RUNTIMES, with its task-tool and todo.md fallback (per task slug when sessions share a checkout, and beside the desktop app's short update_plan list), keeps a skipped playbook step in the todolist as a skip line, the deploy-platform and defect-severity triggers, the focused-fix exception to the architect trigger, the port's principle summaries, the project playbooks paragraph, and the closed-review-gate rule that the Codex and Pi mappings point to, and it uses the namespaced pstack:poteto-agent name, requires stopping an abandoned agent before replacing it, renders every reply item as prose, layers technical-writing on top of unslop, points the bot-review trigger at the triage rubric, and lets a level above xhigh that the sheet sets for a role stand, since the port's setup offers max where upstream's budget step capped at xhigh.",
+      "why": "Adds the Platform Adaptation section, whose runtime sentence the generator stamps from RUNTIMES, with its task-tool and todo.md fallback (per task slug when sessions share a checkout, and beside the desktop app's short update_plan list), keeps a skipped playbook step in the todolist as a skip line, the deploy-platform and defect-severity triggers, the focused-fix exception to the architect trigger, the port's principle summaries, the project playbooks paragraph, and the closed-review-gate rule that the Codex and Pi mappings point to, and it uses the namespaced pstack:poteto-agent name, requires stopping an abandoned agent before replacing it, renders every reply item as prose, layers technical-writing on top of unslop, points the bot-review trigger at the triage rubric, and lets a level above xhigh that the sheet sets for a role stand, since the port's setup offers max where upstream's budget step capped at xhigh. It also puts the operator's stop conditions and constraints in every kickoff, adds writes to a production system to the open-ended Always pause list and ranks the instructions file above these skills, limits the session overrides to lifting check-ins, keeps unattended work in the playbook that fits it before figure-it-out, and opens the reply with the goal while keeping a table the playbook's reply asks for.",
       "since": "0.9.2",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/skills/poteto-mode/playbooks/autonomous-run.md": {
+      "kind": "policy",
+      "why": "Makes an irreversible action wait for the operator's answer while the rest of the run continues, instead of only surfacing it.",
+      "since": "0.9.159",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/poteto-mode/playbooks/autopilot-full.md": {
       "kind": "policy",
-      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards.",
+      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards. Lets an owner merge trunk in and push without force where its instructions file forbids rewriting a pushed branch.",
       "since": "0.9.39",
       "upstream": "not-proposed"
     },
@@ -62,7 +68,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/babysit.md": {
       "kind": "policy",
-      "why": "Requires confirming that the first status read reports the requested PR or stack, and naming the merge frontier, before acting on it, and reports the watcher's behind-base gate to the branch owner instead of resolving it, as it does a conflict. Points a watcher that exits with `graphql-refused`, as in a Claude Code cloud session, at the REST reads in `cloud-session-pr-reads.md`.",
+      "why": "Requires confirming that the first status read reports the requested PR or stack, and naming the merge frontier, before acting on it, and reports the watcher's behind-base gate to the branch owner instead of resolving it, as it does a conflict. Points a watcher that exits with `graphql-refused`, as in a Claude Code cloud session, at the REST reads in `cloud-session-pr-reads.md`. Gives every watch outside check mode a `--timeout`, and requires the latest review of a review bot the instructions file names to be on the current head before calling a PR merge-ready, because the watcher's READY does not show it.",
       "since": "0.9.39",
       "upstream": "not-proposed"
     },
@@ -104,14 +110,20 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/shipping.md": {
       "kind": "policy",
-      "why": "Lands one PR at a time under the user's landing authority, cancelling pending merges before any chain change, merging only under a service-enforced head condition, arming auto-merge or a queue only behind repository rules that enforce the verdict, and confirming each landing in the destination's history before advancing, with verifiers that drive the real surface through the driver skill in their own worktrees, a matching patch-id that keeps a review only after its applicability to the new base is checked, and the watcher owning blocker classification, with a branch behind its base routed to the topology owner. Stops at merge-ready when GitHub refuses GraphQL, as in a Claude Code cloud session, and points at the REST reads in `cloud-session-pr-reads.md`.",
+      "why": "Lands one PR at a time under the user's landing authority, cancelling pending merges before any chain change, merging only under a service-enforced head condition, arming auto-merge or a queue only behind repository rules that enforce the verdict, and confirming each landing in the destination's history before advancing, with verifiers that drive the real surface through the driver skill in their own worktrees, a matching patch-id that keeps a review only after its applicability to the new base is checked, and the watcher owning blocker classification, with a branch behind its base routed to the topology owner. Stops at merge-ready when GitHub refuses GraphQL, as in a Claude Code cloud session, and points at the REST reads in `cloud-session-pr-reads.md`. Defines landing authority as the user's own message naming the PRs, and merges trunk into the child branch without force where the instructions file forbids rewriting a pushed branch.",
       "since": "0.9.34",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/poteto-mode/playbooks/worktree-cleanup.md": {
       "kind": "policy",
-      "why": "Holds a worktree with untracked files or a git lock instead of calling untracked files safe to drop, names the untracked count and the lock reason the audit prints, says that a worktree with both tracked edits and untracked files prints both counts, names the status call the audit counts from and a diff command that covers submodules, says that an empty diff never means nothing is at stake because a diff leaves untracked files out and a plain one can leave a submodule out, says that a wip line can stand for work inside a submodule, limits the prune step's kept-commits claim to commits on the worktree's branch and says a submodule's commits go with the worktree, holds ignored files outside the audit's disposable build and cache directories and commits only the worktree's HEAD reflog reaches, naming the ignored and reflog counts and the commands that list them, including ignored paths in initialized submodules, and forbids rm -rf around a locked tree.",
+      "why": "Holds a worktree with untracked files or a git lock instead of calling untracked files safe to drop, names the untracked count and the lock reason the audit prints, says that a worktree with both tracked edits and untracked files prints both counts, names the status call the audit counts from and a diff command that covers submodules, says that an empty diff never means nothing is at stake because a diff leaves untracked files out and a plain one can leave a submodule out, says that a wip line can stand for work inside a submodule, limits the prune step's kept-commits claim to commits on the worktree's branch and says a submodule's commits go with the worktree, holds ignored files outside the audit's disposable build and cache directories and commits only the worktree's HEAD reflog reaches, naming the ignored and reflog counts and the commands that list them, including ignored paths in initialized submodules, and forbids rm -rf around a locked tree. Reruns the status call before each removal and removes without `--force` except for a clean tree with initialized submodules, and makes the simulator and cache step wait for a decision on a listed set, deleting only transcript files under `projects/` and never a `memory/` directory.",
       "since": "0.9.74",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/skills/poteto-mode/references/bugbot-triage.md": {
+      "kind": "policy",
+      "why": "Lets a review-bot rule in the instructions file win over the rubric, and keeps an ask-class thread open as a reported blocker when the agent cannot ask.",
+      "since": "0.9.159",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/poteto-mode/scripts/bootstrap.ts": {
@@ -184,6 +196,12 @@
       "kind": "policy",
       "why": "Adds the review-required, behind-base, and merge-blocked gate reasons, the landing revision on open PR facts and in the ready proof, the head repository of an open PR, the default-branch reader method, deadline, spawn-failed, snapshot-changed, and invalid-stack query failures, the mergeability-unknown wait reason, and the no-checks reading (a none-reported fast path, a no-rollup page, the ci-none state, the ci-unreported first sighting, and the checks-unreported wait reason), and the check-suites source on each failed or pending suite row, its typed reader method, and the non-retryable unsupported-gh and graphql-refused failures. Names the query failure for a missing response field `missing-field`, not `missing-key`, for the same scanner. Adds the suite read, which returns the uncounted apps beside the suite checks, the expected apps on the reader method and the polling options, and the uncounted apps on ci-clean and ci-none.",
       "since": "0.9.24",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/skills/poteto-mode/worker.md": {
+      "kind": "policy",
+      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, and passes a parent's hold down to every agent the worker started.",
+      "since": "0.9.159",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/principle-build-the-lever/SKILL.md": {
