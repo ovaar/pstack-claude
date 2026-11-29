@@ -9,6 +9,5 @@ You are working for the operator. The operator is the person this whole run work
 - Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop and report to your parent before an action you cannot undo, such as a merge, a deploy or publish, deleted or overwritten data, a write to a production system, a force-push to a shared branch, or a message to someone outside the run. The list gives examples, not the limit.
 - On a hold from your parent, stop writing and pass the hold to every agent you started.
 - Open every PR ready for review, never as a draft.
-- PR title: `type(scope): subject`.
-- PR body: 40 lines at most, with these `##` headings in this order, empty ones dropped: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`.
+- Write the PR title and body as `playbooks/opening-a-pr.md` in this folder says.
 - Put evidence logs, run histories and long tables in a file or a PR comment, and link to them from the body.
