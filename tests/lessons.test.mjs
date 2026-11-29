@@ -283,6 +283,70 @@ describe("the text names only commands the script accepts", () => {
   test("the playbook names every command", () => {
     const text = readFileSync(join(poteto, "playbooks/self-improve.md"), "utf8");
     const named = new Set([...text.matchAll(/lessons\.mjs ([a-z]+)/g)].map((m) => m[1]));
-    expect([...named].sort()).toEqual(["close", "list", "propose", "source"]);
+    expect([...named].sort()).toEqual(["close", "kickoff", "list", "propose", "source"]);
+  });
+});
+
+describe("kickoff", () => {
+  const kickoff = (key, env = {}) => lessons(["kickoff", "--key", key], env);
+
+  test("prints the goal, entry, branch, source, steps, PR sentence and propose command in order", () => {
+    add("kick-one", "ev-1", ["--proposal", "make it a check"]);
+    const { code, out, err } = kickoff("kick-one");
+    expect(code).toBe(0);
+    expect(err).toBe("");
+    const at = [
+      "Goal: a poteto-mode run recorded one way pstack itself got in its way.",
+      '"key": "kick-one"',
+      "lesson/kick-one",
+      `Source checkout: ${repoRoot}`,
+      "\n7. ",
+      "\n8. ",
+      "You open this PR yourself.",
+      `node ${script} propose --key kick-one --pr <url>`,
+    ].map((part) => out.indexOf(part));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(out).not.toContain("worker.md");
+  });
+
+  test("the entry is the lesson's list --json entry", () => {
+    add("kick-two");
+    const [entry] = JSON.parse(lessons(["list", "--json"]).out);
+    expect(kickoff("kick-two").out).toContain(JSON.stringify(entry, null, 2));
+  });
+
+  test("steps 7 and 8 equal the playbook's text", () => {
+    add("kick-three");
+    const playbook = readFileSync(join(poteto, "playbooks/self-improve.md"), "utf8").split("\n");
+    const steps = playbook.filter((l) => /^[78]\. /.test(l));
+    expect(steps).toHaveLength(2);
+    expect(kickoff("kick-three").out).toContain(steps.join("\n"));
+  });
+
+  test("with no checkout it says none was found", () => {
+    add("kick-four");
+    const empty = join(scratch, "empty");
+    mkdirSync(empty);
+    expect(kickoff("kick-four", { PSTACK_SOURCE: empty }).out).toContain("Source checkout: none found");
+  });
+
+  test("an unknown key exits 2 and writes nothing", () => {
+    const result = kickoff("no-such-lesson");
+    expect(result.code).toBe(2);
+    expect(result.out).toBe("");
+    expect(result.err).toContain("unknown lesson");
+    expect(tree(store)).toEqual([]);
+  });
+
+  test("it writes nothing for a known key", () => {
+    add("kick-five");
+    const before = tree(store);
+    kickoff("kick-five");
+    expect(tree(store)).toEqual(before);
+  });
+
+  test("a missing key exits 2", () => {
+    expect(lessons(["kickoff"]).code).toBe(2);
   });
 });

@@ -17,7 +17,8 @@ const USAGE = `usage:
   lessons.mjs list [--all] [--json]
   lessons.mjs propose --key <key> --pr <url>
   lessons.mjs close --key <key>
-  lessons.mjs source`;
+  lessons.mjs source
+  lessons.mjs kickoff --key <key>`;
 
 const FLAGS = {
   add: { value: ["key", "target", "summary", "evidence", "proposal"], required: ["key", "target", "summary", "evidence"] },
@@ -25,6 +26,7 @@ const FLAGS = {
   propose: { value: ["key", "pr"], required: ["key", "pr"] },
   close: { value: ["key"], required: ["key"] },
   source: {},
+  kickoff: { value: ["key"], required: ["key"] },
 };
 
 class UsageError extends Error {}
@@ -206,6 +208,26 @@ export function sourceRoot() {
   }
 }
 
+// The body of a lesson subagent's kickoff. The chat adds the worker.md line and the operator's constraints.
+// Steps 7 and 8 are read from the playbook, so the kickoff cannot drift from it.
+export function kickoff(store, flags) {
+  const lesson = readLesson(store, flags.key);
+  if (!lesson) fail(`unknown lesson: ${flags.key}`);
+  const playbook = resolve(HERE, "../playbooks/self-improve.md");
+  const steps = readFileSync(playbook, "utf8").split("\n").filter((l) => /^[78]\. /.test(l));
+  if (steps.length !== 2) fail(`${playbook} has no steps 7 and 8`);
+  const root = sourceRoot();
+  return [
+    "Goal: a poteto-mode run recorded one way pstack itself got in its way. You fix that one lesson and open one PR for it.",
+    `Your lesson:\n${JSON.stringify(lesson, null, 2)}`,
+    `Your branch: lesson/${flags.key}`,
+    root ? `Source checkout: ${root}` : "Source checkout: none found. Set PSTACK_SOURCE to one, or report that you cannot fix this.",
+    steps.join("\n"),
+    "You open this PR yourself.",
+    `Then run: node ${join(HERE, "lessons.mjs")} propose --key ${flags.key} --pr <url>`,
+  ].join("\n\n");
+}
+
 export function run(argv) {
   if (argv.length === 0) return { code: 2, err: USAGE };
   const { command, flags } = parseArgs(argv);
@@ -214,6 +236,7 @@ export function run(argv) {
     const root = sourceRoot();
     return root ? { code: 0, out: root } : { code: 1, err: "no pstack source checkout found; set PSTACK_SOURCE to one" };
   }
+  if (command === "kickoff") return { code: 0, out: kickoff(store, flags) };
   if (command === "list") {
     const lessons = readLessons(store).filter((l) => flags.all || l.status !== "closed");
     if (lessons.length === 0) return { code: 0 };
