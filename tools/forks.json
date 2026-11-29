@@ -200,7 +200,7 @@
     },
     "plugins/pstack/skills/poteto-mode/worker.md": {
       "kind": "policy",
-      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, passes a parent's hold down to every agent the worker started, and sends PR title and body rules to Opening a PR instead of repeating them.",
+      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, passes a parent's hold down to every agent the worker started, sends PR title and body rules to Opening a PR instead of repeating them, and tells a worker to start a command that can run longer than three minutes in the background and never wait on it with sleep, a loop, or a watcher.",
       "since": "0.9.159",
       "upstream": "not-proposed"
     },

@@ -11,3 +11,4 @@ You are working for the operator. The operator is the person this whole run work
 - Open every PR ready for review, never as a draft.
 - Write the PR title and body as `playbooks/opening-a-pr.md` in this folder says.
 - Put evidence logs, run histories and long tables in a file or a PR comment, and link to them from the body.
+- Start a command that can run longer than three minutes in the background, then do other work or end your turn until the runtime reports that it exited. Never wait on it with `sleep`, a loop, or a watcher.
