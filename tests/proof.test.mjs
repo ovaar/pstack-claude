@@ -33,6 +33,9 @@ if (args[0] === "pr" && args[1] === "view") {
     headRepositoryOwner: { login: pr.owner },
     body: pr.body,
   }));
+} else if (args[0] === "api" && args[1].includes("/contents/")) {
+  if (!pr.private) process.exit(1);
+  process.stdout.write("0123abc\\n");
 } else if (args[0] === "api") {
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   fs.appendFileSync(path.join(dir, "writes.log"), JSON.stringify(input.body) + "\\n");
@@ -287,6 +290,15 @@ describe("attach", () => {
     expect(result.err).toContain(expected);
     expect(result.out).toBe(`404  ${expected}`);
     expect(recordedBody()).toContain(expected);
+  });
+
+  test("a private repository, where the URL answers 404 with no login, passes when gh finds the file on the branch", async () => {
+    forcedStatus = 404;
+    const file = join(ctx.ghDir, "pr.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), private: true }));
+    const result = await proof(attachArgs([ctx.files.png, "Shot"]));
+    expect(result.code).toBe(0);
+    expect(result.out).toBe(`auth  ${url("feat/shot", ctx.files.png, "shot.png")}`);
   });
 
   test("a push git refuses exits 1 with one line and leaves the body untouched", async () => {

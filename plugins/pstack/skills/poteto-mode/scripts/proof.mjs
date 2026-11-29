@@ -17,6 +17,10 @@
 // Test seam: PSTACK_PROOF_WEB_BASE replaces `https://github.com` in the final
 // URL check only, and makes its retries skip the wait. The body keeps the real
 // github.com URLs.
+//
+// A private repository answers 404 to a request with no login, so a URL that
+// does not answer 200 is looked up once more through `gh`, which is signed in.
+// A file found that way prints `auth` in place of the status.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -303,6 +307,9 @@ async function status(url, base) {
   return code;
 }
 
+const onBranch = ({ owner, repo }, path) =>
+  tolerate(() => run("gh", ["api", `repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${PROOF_BRANCH}`, "--jq", ".sha"]).trim()) ? true : false;
+
 async function attach(flags) {
   const pr = parsePr(flags.pr);
   const media = parseMedia(flags);
@@ -335,10 +342,11 @@ async function attach(flags) {
   const base = process.env.PSTACK_PROOF_WEB_BASE;
   const lines = [];
   const bad = [];
-  for (const { url } of entries) {
+  for (const [i, { url }] of entries.entries()) {
     const code = await status(url, base);
-    lines.push(`${code}  ${url}`);
-    if (code !== 200) bad.push(url);
+    const signedIn = code !== 200 && onBranch(head, files[i].path);
+    lines.push(`${signedIn ? "auth" : code}  ${url}`);
+    if (code !== 200 && !signedIn) bad.push(url);
   }
   return { code: bad.length ? 1 : 0, out: lines.join("\n"), err: bad.length ? `did not answer 200: ${bad.join(" ")}` : undefined };
 }
