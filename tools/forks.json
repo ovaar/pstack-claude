@@ -92,7 +92,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md": {
       "kind": "policy",
-      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it, and names the destination repository on `gh pr create`.",
+      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it, names the destination repository on `gh pr create`, and lets a repository's own pull request template replace the body headings.",
       "since": "0.9.10",
       "upstream": "not-proposed"
     },
@@ -200,7 +200,7 @@
     },
     "plugins/pstack/skills/poteto-mode/worker.md": {
       "kind": "policy",
-      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, and passes a parent's hold down to every agent the worker started.",
+      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, passes a parent's hold down to every agent the worker started, and sends PR title and body rules to Opening a PR instead of repeating them.",
       "since": "0.9.159",
       "upstream": "not-proposed"
     },
