@@ -30,7 +30,10 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const target = "skills/poteto-mode/playbooks/opening-a-pr.md";
 const add = (key, evidence = "ev-1", extra = []) =>
   lessons(["add", "--key", key, "--target", target, "--summary", "step names a tool", "--evidence", evidence, ...extra]);
-const listed = (args = []) => lessons(["list", ...args]).out;
+const NEXT = /^\d+ lessons? (?:needs?|ha(?:s|ve)) /;
+const lessonLines = (out) => out.split("\n").filter((line) => !NEXT.test(line)).join("\n");
+const nextStep = (out) => out.split("\n").filter((line) => NEXT.test(line));
+const listed = (args = []) => lessonLines(lessons(["list", ...args]).out);
 const tree = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).sort() : []);
 
 describe("add and list", () => {
@@ -155,15 +158,73 @@ describe("usage errors exit 2 and write nothing", () => {
   });
 });
 
+describe("the output names the next step", () => {
+  const playbook = join(poteto, "playbooks/self-improve.md");
+
+  test("an open lesson sends add and list to the playbook, which exists", () => {
+    const added = nextStep(add("next-one").out);
+    expect(added).toEqual([expect.stringContaining(`1 lesson needs a fix. Before the final reply, follow ${playbook}`)]);
+    expect(existsSync(playbook)).toBe(true);
+    add("next-two");
+    expect(nextStep(lessons(["list"]).out)).toEqual([expect.stringContaining("2 lessons need a fix.")]);
+  });
+
+  test("a lesson with a PR out asks only for the PR's state", () => {
+    add("next-one");
+    lessons(["propose", "--key", "next-one", "--pr", "https://github.com/example/pstack/pull/1"]);
+    expect(nextStep(lessons(["list"]).out)).toEqual([`1 lesson has a PR out. Before the final reply, do step 2 of ${playbook}.`]);
+  });
+
+  test("a regressed lesson needs a fix again, and a closed one asks for nothing", async () => {
+    add("next-one");
+    lessons(["close", "--key", "next-one"]);
+    expect(lessons(["list", "--all"]).out).toBe(`closed  seen 1  next-one  ${target}  step names a tool`);
+    await sleep(15);
+    expect(nextStep(add("next-one", "ev-2").out)).toEqual([expect.stringContaining("1 lesson needs a fix.")]);
+  });
+
+  test("--json carries no next step", () => {
+    add("next-one");
+    expect(() => JSON.parse(lessons(["list", "--json"]).out)).not.toThrow();
+  });
+});
+
+describe("what a sighting records", () => {
+  const json = () => JSON.parse(lessons(["list", "--json"]).out);
+
+  test("a different summary or target is a different sighting", () => {
+    add("same-one");
+    lessons(["add", "--key", "same-one", "--target", target, "--summary", "another summary", "--evidence", "ev-1"]);
+    expect(json()[0].seen).toBe(2);
+    lessons(["add", "--key", "same-one", "--target", "skills/poteto-mode/SKILL.md", "--summary", "another summary", "--evidence", "ev-1"]);
+    expect(json()[0].seen).toBe(3);
+  });
+
+  test("versions lists the plugin's version once", () => {
+    add("version-one");
+    add("version-one", "ev-2");
+    const { version } = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/.claude-plugin/plugin.json"), "utf8"));
+    expect(json()[0].versions).toEqual([version]);
+  });
+
+  test("the proposal survives a later sighting that has none", () => {
+    add("keep-one", "ev-1", ["--proposal", "make it a check"]);
+    add("keep-one", "ev-2");
+    expect(json()[0].proposal).toBe("make it a check");
+  });
+});
+
 describe("readers skip what is not a sighting", () => {
   test("a stray temp file and garbage JSON change nothing", () => {
     add("junk-one");
     const before = listed();
     const dir = join(store, "junk-one");
+    const whole = readFileSync(join(dir, readdirSync(dir)[0]), "utf8");
     writeFileSync(join(dir, "seen-aaaaaaaaaaaa.json.123.tmp"), '{"half');
+    writeFileSync(join(dir, "seen-dddddddddddd.json.456.tmp"), whole);
     writeFileSync(join(dir, "seen-bbbbbbbbbbbb.json"), "not json");
     writeFileSync(join(dir, "seen-cccccccccccc.json"), '{"key":"junk-one"}');
-    writeFileSync(join(dir, "pr.json"), "garbage");
+    writeFileSync(join(dir, "pr.json"), '{"at":"2026-01-01T00:00:00.000Z"}');
     writeFileSync(join(dir, "closed.json"), "{}");
     expect(listed()).toBe(before);
     mkdirSync(join(store, "empty-dir"));

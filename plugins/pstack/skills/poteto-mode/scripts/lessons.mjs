@@ -118,7 +118,7 @@ export function readLesson(store, id) {
     target: newest.target,
     summary: newest.summary,
     evidence: newest.evidence,
-    proposal: newest.proposal,
+    proposal: sightings.findLast((s) => isText(s.proposal))?.proposal,
     pr: prUrl,
     versions: [...new Set(sightings.map((s) => s.version))],
   };
@@ -143,6 +143,20 @@ function render(l) {
   if (l.proposal) out.push(`  proposal: ${l.proposal}`);
   if (l.pr) out.push(`  pr: ${l.pr}`);
   return out.join("\n");
+}
+
+// The output names the next action, because a rule far from the moment of action is skipped.
+function nextStep(lessons) {
+  const playbook = resolve(HERE, "../playbooks/self-improve.md");
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const due = lessons.filter((l) => l.status === "open" || l.status === "regressed").length;
+  const out = lessons.filter((l) => l.status === "proposed").length;
+  if (due > 0)
+    return [
+      `${count(due, "lesson needs", "lessons need")} a fix. Before the final reply, follow ${playbook}. It works in pstack's own checkout, never in your project, so a read-only task still runs it.`,
+    ];
+  if (out > 0) return [`${count(out, "lesson has", "lessons have")} a PR out. Before the final reply, do step 2 of ${playbook}.`];
+  return [];
 }
 
 export function add(store, flags, now = new Date()) {
@@ -203,10 +217,10 @@ export function run(argv) {
   if (command === "list") {
     const lessons = readLessons(store).filter((l) => flags.all || l.status !== "closed");
     if (lessons.length === 0) return { code: 0 };
-    return { code: 0, out: flags.json ? JSON.stringify(lessons, null, 2) : lessons.map(render).join("\n") };
+    return { code: 0, out: flags.json ? JSON.stringify(lessons, null, 2) : [...lessons.map(render), ...nextStep(lessons)].join("\n") };
   }
   const result = { add, propose, close }[command](store, flags);
-  return { code: 0, out: render(result) };
+  return { code: 0, out: [render(result), ...nextStep(readLessons(store))].join("\n") };
 }
 
 // node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).

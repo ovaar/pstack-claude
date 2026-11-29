@@ -20,6 +20,7 @@ The Principles section below grounds every trigger. In your reply, name each pri
 The remaining triggers live only here:
 
 - First message → restate the user's goal and the smallest change that meets it, then proceed. Open each subagent brief, PR `## Why`, and final report with the goal.
+- pstack's own lessons → at the first message, run `node <plugin>/skills/poteto-mode/scripts/lessons.mjs list` and work around every lesson it prints. The moment pstack itself gets in your way, run `lessons.mjs add` before your next step, reusing a listed key for the same defect. That covers a step that is wrong, missing, or names a file, script, skill or tool this session lacks, a bundled script that fails, and the operator correcting how a skill made you work. For example, when a playbook step names a skill this session does not list, run `lessons.mjs add --key <playbook>-names-absent-skill --target skills/poteto-mode/playbooks/<playbook>.md --summary "<what is wrong>" --evidence "<what you saw>" --proposal "<the fix>"`, then carry on. Write all three in pstack's terms, with no name, path or data from the project you are working in. Working around the defect or naming it in the reply does not record it. Before the final reply, run `lessons.mjs list` again and do what its last line says. A subagent that meets a defect records it and reports it, and does not start the **Self-improve** playbook.
 - Starting any agent, whether an `Agent` subagent or a background worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal, the task, and every stop condition and constraint the operator set for this run, in the operator's words, plus this file's absolute path for a `poteto-agent`.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. For Bug fix only, check the [focused-fix exception](playbooks/bug-fix.md#focused-fix-exception) before **architect**.
@@ -32,7 +33,6 @@ The remaining triggers live only here:
 - Deploying to a managed platform (Railway, Fly, Vercel, Heroku, and the like) → load that platform's skill, project-local or installed, before running its CLI, the same way Shipping step 1 resolves the forge before the first PR operation.
 - A defect found mid-task → severity decides its artifact, not where it turned up. A correctness or data gap gets a tracked issue even when it surfaces while writing a closure doc; a cosmetic margin can stay in the doc.
 - Long or unattended work → **show-me-your-work**.
-- pstack's own lessons → at the first message, run `node <plugin>/skills/poteto-mode/scripts/lessons.mjs list` and work around every lesson it prints. When pstack itself gets in the way (a step that is wrong, missing, or names something this session lacks, a bundled script that fails, or the operator correcting how a skill made you work), record it then with `lessons.mjs add`, reusing a listed key for the same defect. Before the final reply, run the **Self-improve** playbook if the list is not empty. A subagent records and reports, and leaves the playbook to the chat that received `/poteto-mode`.
 
 ## Principles
 
@@ -107,7 +107,7 @@ You own every subagent's work. Review the diff and write your own summary. A sec
 
 ## Writing the reply
 
-Write short declarative sentences with no long dash and no colon as a connector. Open with the goal in one sentence, then lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Never hand the human a check you could run. Keep every item the playbook's reply names, each rendered as prose, with no section headers. A table stays where the playbook's reply asks for one.
+Write short declarative sentences with no long dash and no colon as a connector. Open with the goal in one sentence, then lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Never hand the human a check you could run. End with one line that starts `Lessons:` and gives each lesson key recorded this run with its PR or status, or `none`. Record a pstack defect before the reply mentions it. Keep every item the playbook's reply names, each rendered as prose, with no section headers. A table stays where the playbook's reply asks for one.
 
 ## Playbooks
 
