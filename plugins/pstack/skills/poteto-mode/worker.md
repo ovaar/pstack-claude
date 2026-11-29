@@ -9,6 +9,6 @@ You are working for the operator. The operator is the person this whole run work
 - Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop and report to your parent before an action you cannot undo, such as a merge, a deploy or publish, deleted or overwritten data, a write to a production system, a force-push to a shared branch, or a message to someone outside the run. The list gives examples, not the limit.
 - On a hold from your parent, stop writing and pass the hold to every agent you started.
 - Open every PR ready for review, never as a draft.
-- Write the PR title and body as `playbooks/opening-a-pr.md` in this folder says.
+- Write the PR title and body, and attach its proof, as `playbooks/opening-a-pr.md` in this folder says.
 - Put evidence logs, run histories and long tables in a file or a PR comment, and link to them from the body.
 - Start a command that can run longer than three minutes in the background, then do other work or stop and wait until the runtime reports that it exited. Never wait on it with `sleep`, a loop, or a watcher. A wait is not a report, so report once, when the work is done.
