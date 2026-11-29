@@ -92,7 +92,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md": {
       "kind": "policy",
-      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it.",
+      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it, and names the destination repository on `gh pr create`.",
       "since": "0.9.10",
       "upstream": "not-proposed"
     },
