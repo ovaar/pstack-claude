@@ -274,7 +274,7 @@ describe("source", () => {
 describe("the text names only commands the script accepts", () => {
   test.each(["SKILL.md", "playbooks/self-improve.md"])("%s", (file) => {
     const text = readFileSync(join(poteto, file), "utf8");
-    const named = [...text.matchAll(/lessons\.mjs ([a-z]+)/g)].map((m) => m[1]);
+    const named = [...text.matchAll(/lessons\.mjs ([a-z-]+)/g)].map((m) => m[1]);
     for (const command of named) {
       expect(lessons([command, "--no-such-flag"]).err).toContain("unknown flag");
     }
@@ -282,8 +282,8 @@ describe("the text names only commands the script accepts", () => {
 
   test("the playbook names every command", () => {
     const text = readFileSync(join(poteto, "playbooks/self-improve.md"), "utf8");
-    const named = new Set([...text.matchAll(/lessons\.mjs ([a-z]+)/g)].map((m) => m[1]));
-    expect([...named].sort()).toEqual(["close", "kickoff", "list", "propose", "source"]);
+    const named = new Set([...text.matchAll(/lessons\.mjs ([a-z-]+)/g)].map((m) => m[1]));
+    expect([...named].sort()).toEqual(["close", "kickoff", "list", "propose", "prune-remote", "source"]);
   });
 });
 
@@ -348,5 +348,58 @@ describe("kickoff", () => {
 
   test("a missing key exits 2", () => {
     expect(lessons(["kickoff"]).code).toBe(2);
+  });
+});
+
+describe("prune-remote", () => {
+  const git = (cwd, ...args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).stdout.trim();
+  let bare;
+  let clone;
+  let head;
+  beforeEach(() => {
+    bare = join(scratch, "remote.git");
+    clone = join(scratch, "clone");
+    spawnSync("git", ["init", "--bare", "-b", "main", bare]);
+    spawnSync("git", ["clone", bare, clone], { stdio: "ignore" });
+    const dir = join(clone, "plugins/pstack/skills/poteto-mode");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), "x");
+    git(clone, "add", ".");
+    git(clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "base");
+    git(clone, "push", "origin", "HEAD:main");
+    git(clone, "push", "origin", "HEAD:refs/heads/lesson/some-key");
+    head = git(clone, "rev-parse", "HEAD");
+  });
+  const prune = (...extra) => lessons(["prune-remote", "--key", "some-key", ...extra], { PSTACK_SOURCE: clone });
+  const remoteHas = () => git(bare, "branch", "--list", "lesson/some-key") !== "";
+
+  test("deletes the branch when its tip is the PR head, and leaves main", () => {
+    const result = prune("--head", head);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("deleted origin lesson/some-key");
+    expect(remoteHas()).toBe(false);
+    expect(git(bare, "rev-parse", "main")).toBe(head);
+  });
+
+  test("keeps the branch when its tip is another commit", () => {
+    git(clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "more");
+    git(clone, "push", "origin", "HEAD:refs/heads/lesson/some-key");
+    const result = prune("--head", head);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("kept origin lesson/some-key");
+    expect(remoteHas()).toBe(true);
+  });
+
+  test("a branch already gone exits 0, so a rerun converges", () => {
+    expect(prune("--head", head).code).toBe(0);
+    const again = prune("--head", head);
+    expect(again.code).toBe(0);
+    expect(again.out).toContain("has no lesson/some-key");
+  });
+
+  test("a short or missing head exits 2 and deletes nothing", () => {
+    expect(prune("--head", "abc123").code).toBe(2);
+    expect(lessons(["prune-remote", "--key", "some-key"], { PSTACK_SOURCE: clone }).code).toBe(2);
+    expect(remoteHas()).toBe(true);
   });
 });

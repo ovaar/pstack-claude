@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Records the ways pstack itself got in a run's way, one file per sighting.
 // A lesson's status is derived from the files that exist and is never stored.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,6 +18,7 @@ const USAGE = `usage:
   lessons.mjs list [--all] [--json]
   lessons.mjs propose --key <key> --pr <url>
   lessons.mjs close --key <key>
+  lessons.mjs prune-remote --key <key> --head <sha> [--remote <name>]
   lessons.mjs source
   lessons.mjs kickoff --key <key>`;
 
@@ -25,6 +27,7 @@ const FLAGS = {
   list: { bool: ["all", "json"] },
   propose: { value: ["key", "pr"], required: ["key", "pr"] },
   close: { value: ["key"], required: ["key"] },
+  "prune-remote": { value: ["key", "head", "remote"], required: ["key", "head"] },
   source: {},
   kickoff: { value: ["key"], required: ["key"] },
 };
@@ -57,6 +60,8 @@ export function parseArgs(argv) {
   if (flags.key !== undefined && !ID.test(flags.key)) fail(`bad key: ${flags.key}`);
   if (flags.target !== undefined && (flags.target.startsWith("/") || flags.target.split(/[\\/]/).includes("..")))
     fail(`bad --target, want a path inside the plugin: ${flags.target}`);
+  if (flags.head !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(flags.head)) fail(`bad --head, want a full commit id: ${flags.head}`);
+  if (flags.remote !== undefined && !/^[\w][\w.-]*$/.test(flags.remote)) fail(`bad --remote: ${flags.remote}`);
   if (flags.pr !== undefined && !/^https:\/\/\S+$/.test(flags.pr)) fail(`bad --pr, want an https:// URL: ${flags.pr}`);
   return { command, flags };
 }
@@ -188,6 +193,19 @@ export function close(store, flags, now = new Date()) {
   return readLesson(store, flags.key);
 }
 
+// Deletes the remote's lesson/<key> only when its tip is `head`, the merged or closed PR's head commit, so the
+// PR keeps every commit. The lease makes the check and the delete one step, so a push that lands between them wins.
+export function pruneRemote(repo, flags) {
+  const remote = flags.remote ?? "origin";
+  const ref = `refs/heads/lesson/${flags.key}`;
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const tip = git("ls-remote", remote, ref).split(/\s/)[0];
+  if (!tip) return { code: 0, out: `${remote} has no lesson/${flags.key}` };
+  if (tip !== flags.head) return { code: 1, err: `kept ${remote} lesson/${flags.key}: its tip ${tip} is not the PR head ${flags.head}` };
+  git("push", `--force-with-lease=${ref}:${flags.head}`, remote, `:${ref}`);
+  return { code: 0, out: `deleted ${remote} lesson/${flags.key} at ${flags.head}` };
+}
+
 const MANAGED = /[\\/]plugins[\\/](?:cache|marketplaces)(?:[\\/]|$)/;
 
 function usable(candidate) {
@@ -235,6 +253,11 @@ export function run(argv) {
   if (command === "source") {
     const root = sourceRoot();
     return root ? { code: 0, out: root } : { code: 1, err: "no pstack source checkout found; set PSTACK_SOURCE to one" };
+  }
+  if (command === "prune-remote") {
+    const root = sourceRoot();
+    if (!root) return { code: 1, err: "no pstack source checkout found; set PSTACK_SOURCE to one" };
+    return pruneRemote(root, flags);
   }
   if (command === "kickoff") return { code: 0, out: kickoff(store, flags) };
   if (command === "list") {
