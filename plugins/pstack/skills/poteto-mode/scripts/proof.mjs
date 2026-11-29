@@ -105,7 +105,7 @@ export function renderTerm(transcript, title = "terminal") {
   const lines = transcriptLines(transcript);
   // eslint-disable-next-line no-control-regex
   const heading = title.replace(/[\x00-\x1f\x7f]/g, " ");
-  const columns = Math.max(24, heading.length + 12, ...lines.map((line) => line.length));
+  const columns = Math.max(24, heading.length + 20, ...lines.map((line) => line.length));
   const width = Math.ceil(columns * CHAR_W + PAD * 2);
   const height = BAR_H + PAD * 2 + Math.max(lines.length, 1) * LINE_H;
   const font = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
