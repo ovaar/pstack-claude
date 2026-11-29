@@ -128,6 +128,8 @@ describe("usage errors exit 2 and write nothing", () => {
     ["a key that is too short", ["add", "--key", "ab", ...full]],
     ["a key that starts with a hyphen", ["add", "--key", "-bad-key", ...full]],
     ["a missing key", ["add", ...full]],
+    ["an absolute target", ["add", "--key", "good-key", "--target", "/home/someone/project/file.md", "--summary", "s", "--evidence", "e"]],
+    ["a target that climbs out of the plugin", ["add", "--key", "good-key", "--target", "skills/../../secret.md", "--summary", "s", "--evidence", "e"]],
     ["a missing evidence", ["add", "--key", "good-key", "--target", target, "--summary", "s"]],
     ["an unknown flag", ["add", "--key", "good-key", ...full, "--color", "red"]],
     ["a flag with no value", ["add", "--key", "good-key", ...full, "--proposal"]],

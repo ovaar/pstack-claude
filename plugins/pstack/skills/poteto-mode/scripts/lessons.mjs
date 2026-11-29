@@ -53,6 +53,8 @@ export function parseArgs(argv) {
   }
   for (const name of spec.required ?? []) if (flags[name] === undefined) fail(`missing --${name}`);
   if (flags.key !== undefined && !ID.test(flags.key)) fail(`bad key: ${flags.key}`);
+  if (flags.target !== undefined && (flags.target.startsWith("/") || flags.target.split(/[\\/]/).includes("..")))
+    fail(`bad --target, want a path inside the plugin: ${flags.target}`);
   if (flags.pr !== undefined && !/^https:\/\/\S+$/.test(flags.pr)) fail(`bad --pr, want an https:// URL: ${flags.pr}`);
   return { command, flags };
 }
