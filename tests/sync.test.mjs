@@ -206,7 +206,7 @@ describe("applySubstitutions", () => {
     [
       "skills/poteto-mode/playbooks/authoring-a-skill.md",
       "1. Use the **create-skill** skill (Cursor's built-in for authoring SKILL.md files).",
-      "1. Use the **plugin-dev:skill-development** skill (Claude Code's authoring guidance for SKILL.md files).",
+      "1. Use the **plugin-dev:skill-development** skill (Claude Code's authoring guidance for SKILL.md files). When the session lists no such skill, because the plugin-dev plugin is not installed, steps 2 and 3 are the whole bar.",
     ],
     [
       "skills/poteto-mode/playbooks/autonomous-run.md",

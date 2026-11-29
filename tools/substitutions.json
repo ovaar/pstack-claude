@@ -419,8 +419,9 @@
     },
     {
       "pattern": "(Cursor's built-in for authoring SKILL.md files)",
-      "replacement": "(Claude Code's authoring guidance for SKILL.md files)",
-      "rationale": "the parenthetical that follows the skill name"
+      "files": "^skills/poteto-mode/playbooks/authoring-a-skill\\.md$",
+      "replacement": "(Claude Code's authoring guidance for SKILL.md files). When the session lists no such skill, because the plugin-dev plugin is not installed, steps 2 and 3 are the whole bar",
+      "rationale": "the parenthetical that follows the skill name; plugin-dev is a manual install, so Claude Code needs the fallback each other runtime's mapping gives"
     },
     {
       "pattern": "create-skill",
