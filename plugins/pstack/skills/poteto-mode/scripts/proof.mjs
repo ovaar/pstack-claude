@@ -1,0 +1,387 @@
+#!/usr/bin/env node
+// Puts a picture of a change working into a pull request's body.
+//
+//   proof.mjs term --in <transcript file> --out <file.svg> [--title <text>]
+//   proof.mjs attach --pr <https PR url> --media <path> --caption <text> [--media <path> --caption <text>]...
+//
+// `term` draws a saved terminal transcript as an SVG terminal window. It runs
+// no command itself.
+//
+// `attach` publishes each medium to the orphan branch `pr-proof` of the PR's
+// head repository, at `<head-branch>/<hash12>-<basename>`, then rewrites the
+// block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
+// body. The branch is built with git plumbing, so the checkout's working tree,
+// index and HEAD are never touched. Files are only ever added, and a push that
+// loses a race is rebuilt on the new tip, three tries at most.
+//
+// Test seam: PSTACK_PROOF_WEB_BASE replaces `https://github.com` in the final
+// URL check only, and makes its retries skip the wait. The body keeps the real
+// github.com URLs.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, extname } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const USAGE = `usage:
+  proof.mjs term --in <transcript file> --out <file.svg> [--title <text>]
+  proof.mjs attach --pr <https PR url> --media <path> --caption <text> [--media <path> --caption <text>]...`;
+
+const FLAGS = {
+  term: { value: ["in", "out", "title"], required: ["in", "out"] },
+  attach: { value: ["pr", "media", "caption"], repeat: ["media", "caption"], required: ["pr"] },
+};
+
+export const PROOF_BRANCH = "pr-proof";
+export const START = "<!-- pstack-proof -->";
+export const END = "<!-- /pstack-proof -->";
+export const MAX_BYTES = 10 * 1024 * 1024;
+const IMAGES = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
+const VIDEOS = new Set([".mp4", ".mov", ".webm"]);
+const PR_URL = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)$/;
+const PUSH_TRIES = 3;
+const CHECK_TRIES = 5;
+const CHECK_WAIT_MS = 2000;
+
+class UsageError extends Error {}
+class RunError extends Error {}
+const usageFail = (message) => {
+  throw new UsageError(message);
+};
+const runFail = (message) => {
+  throw new RunError(message);
+};
+
+// ---- term ----
+
+const MAX_LINES = 60;
+const HEAD_LINES = 10;
+const TAIL_LINES = 49;
+const MAX_COLUMNS = 160;
+const TAB = 8;
+const CHAR_W = 8.4;
+const LINE_H = 20;
+const BAR_H = 36;
+const PAD = 16;
+
+export function stripAnsi(text) {
+  return text
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\x1b[@-Z\\-_]/g, "")
+    .replace(/\x1b/g, "");
+}
+
+function expandTabs(line) {
+  let out = "";
+  for (const ch of line) out += ch === "\t" ? " ".repeat(TAB - (out.length % TAB)) : ch;
+  return out;
+}
+
+const escapeXml = (text) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+// A carriage return rewrites the line in a terminal, so the last segment shows.
+export function transcriptLines(transcript) {
+  const lines = stripAnsi(transcript)
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.split("\r").pop())
+    // eslint-disable-next-line no-control-regex
+    .map((line) => expandTabs(line.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "")))
+    .map((line) => (line.length > MAX_COLUMNS ? `${line.slice(0, MAX_COLUMNS - 1)}…` : line));
+  if (lines.at(-1) === "") lines.pop();
+  if (lines.length <= MAX_LINES) return lines;
+  const left = lines.length - HEAD_LINES - TAIL_LINES;
+  return [...lines.slice(0, HEAD_LINES), `… ${left} lines left out …`, ...lines.slice(-TAIL_LINES)];
+}
+
+export function renderTerm(transcript, title = "terminal") {
+  const lines = transcriptLines(transcript);
+  // eslint-disable-next-line no-control-regex
+  const heading = title.replace(/[\x00-\x1f\x7f]/g, " ");
+  const columns = Math.max(24, heading.length + 12, ...lines.map((line) => line.length));
+  const width = Math.ceil(columns * CHAR_W + PAD * 2);
+  const height = BAR_H + PAD * 2 + Math.max(lines.length, 1) * LINE_H;
+  const font = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  const rows = lines
+    .map((line, i) => `<text x="${PAD}" y="${BAR_H + PAD + 14 + i * LINE_H}" xml:space="preserve">${escapeXml(line)}</text>`)
+    .join("\n");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" font-size="14">
+<rect width="${width}" height="${height}" rx="8" fill="#1e1e1e"/>
+<rect width="${width}" height="${BAR_H}" rx="8" fill="#333333"/>
+<rect y="${BAR_H - 8}" width="${width}" height="8" fill="#333333"/>
+<circle cx="20" cy="${BAR_H / 2}" r="6" fill="#ff5f56"/>
+<circle cx="40" cy="${BAR_H / 2}" r="6" fill="#ffbd2e"/>
+<circle cx="60" cy="${BAR_H / 2}" r="6" fill="#27c93f"/>
+<text x="${width / 2}" y="${BAR_H / 2 + 5}" text-anchor="middle" fill="#9a9a9a" xml:space="preserve">${escapeXml(heading)}</text>
+<g fill="#d4d4d4">
+${rows}
+</g>
+</svg>
+`;
+}
+
+// ---- attach: pure parts ----
+
+export function classifyMedia(path) {
+  const ext = extname(path).toLowerCase();
+  if (IMAGES.has(ext)) return "image";
+  if (VIDEOS.has(ext)) return "video";
+  return null;
+}
+
+const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
+
+export const proofPath = ({ branch, hash12, name }) => `${branch}/${hash12}-${name}`;
+
+export const proofUrl = ({ owner, repo, branch, hash12, name }) =>
+  `https://github.com/${owner}/${repo}/raw/${PROOF_BRANCH}/${encodePath(proofPath({ branch, hash12, name }))}`;
+
+const escapeCaption = (caption) => caption.replace(/[\\[\]]/g, "\\$&");
+
+export function buildBlock(entries) {
+  const body = entries.map(({ kind, caption, url }) =>
+    kind === "image"
+      ? `${caption}\n\n![${escapeCaption(caption)}](${url})`
+      : `[${escapeCaption(caption)}](${url}) (opens the recording)`);
+  return [START, "## Proof", "", body.join("\n\n"), END].join("\n");
+}
+
+export function mergeBody(body, block) {
+  const start = body.indexOf(START);
+  const end = start === -1 ? -1 : body.indexOf(END, start);
+  if (start !== -1 && end !== -1) return body.slice(0, start) + block + body.slice(end + END.length);
+  if (body === "") return block;
+  const gap = body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : "\n\n";
+  return body + gap + block;
+}
+
+// ---- argv ----
+
+export function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  if (command === undefined) usageFail(USAGE);
+  const spec = FLAGS[command];
+  if (!spec) usageFail(`unknown command: ${command}`);
+  const flags = {};
+  for (const name of spec.repeat ?? []) flags[name] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    const name = arg.startsWith("--") ? arg.slice(2) : null;
+    if (!name || !spec.value.includes(name)) usageFail(`unknown flag: ${arg}`);
+    const value = rest[++i];
+    if (value === undefined) usageFail(`${arg} needs a value`);
+    if (spec.repeat?.includes(name)) flags[name].push(value);
+    else flags[name] = value;
+  }
+  for (const name of spec.required) if (flags[name] === undefined) usageFail(`missing --${name}`);
+  return { command, flags };
+}
+
+export function parseMedia({ media, caption }) {
+  if (media.length === 0) usageFail("missing --media");
+  if (media.length !== caption.length) usageFail("each --media needs one --caption");
+  return media.map((path, i) => {
+    const kind = classifyMedia(path);
+    if (!kind) usageFail(`not an image or video extension: ${path}`);
+    let size;
+    try {
+      const stat = statSync(path);
+      if (!stat.isFile()) usageFail(`not a file: ${path}`);
+      size = stat.size;
+    } catch (error) {
+      if (error instanceof UsageError) throw error;
+      usageFail(`cannot read ${path}`);
+    }
+    if (size > MAX_BYTES) usageFail(`over 10 MB: ${path}`);
+    const text = caption[i].replace(/\s*\n\s*/g, " ").trim();
+    if (text === "") usageFail(`empty caption for ${path}`);
+    if (text.includes("<!--")) usageFail(`caption holds a comment marker: ${text}`);
+    const bytes = readFileSync(path);
+    const hash12 = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+    return { kind, caption: text, bytes, hash12, name: basename(path) };
+  });
+}
+
+export function parsePr(url) {
+  const match = PR_URL.exec(url);
+  if (!match) usageFail(`not a https://github.com/<owner>/<repo>/pull/<n> URL: ${url}`);
+  return { owner: match[1], repo: match[2], number: match[3] };
+}
+
+// ---- attach: git and gh ----
+
+const run = (command, args, { input } = {}) =>
+  execFileSync(command, args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+
+const firstLine = (error) =>
+  String(error.stderr || error.message || error).split("\n").map((line) => line.trim()).find(Boolean) ?? "failed";
+
+const tolerate = (fn) => {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+};
+
+function remoteTip(url) {
+  const out = run("git", ["ls-remote", url, `refs/heads/${PROOF_BRANCH}`]).trim();
+  return out ? out.split(/\s/)[0] : null;
+}
+
+function treeFiles(commit) {
+  const out = run("git", ["ls-tree", "-r", "-z", commit]);
+  return new Map(out.split("\0").filter(Boolean).map((record) => {
+    const [meta, path] = record.split("\t");
+    return [path, meta.split(" ")[2]];
+  }));
+}
+
+function writeTree(files) {
+  const dirs = new Map();
+  const lines = [];
+  for (const [path, sha] of files) {
+    const slash = path.indexOf("/");
+    if (slash === -1) lines.push(`100644 blob ${sha}\t${path}`);
+    else {
+      const dir = path.slice(0, slash);
+      if (!dirs.has(dir)) dirs.set(dir, new Map());
+      dirs.get(dir).set(path.slice(slash + 1), sha);
+    }
+  }
+  for (const [dir, inner] of dirs) lines.push(`040000 tree ${writeTree(inner)}\t${dir}`);
+  return run("git", ["mktree", "-z"], { input: lines.map((line) => `${line}\0`).join("") }).trim();
+}
+
+// Adds each medium the tip lacks and pushes one commit on top of the tip.
+// Returns nothing to say when the tip already holds every file.
+function publish(url, files) {
+  let lastError = "";
+  for (let attempt = 0; attempt < PUSH_TRIES; attempt++) {
+    const tip = remoteTip(url);
+    let existing = new Map();
+    if (tip) {
+      run("git", ["fetch", "--quiet", url, `refs/heads/${PROOF_BRANCH}`]);
+      existing = treeFiles("FETCH_HEAD");
+    }
+    const added = files.filter((file) => !existing.has(file.path));
+    if (added.length === 0) return;
+    const next = new Map(existing);
+    for (const file of added) next.set(file.path, run("git", ["hash-object", "-w", "--stdin"], { input: file.bytes }).trim());
+    const tree = writeTree(next);
+    const commit = run("git", [
+      "-c", "user.name=pstack proof", "-c", "user.email=pstack-proof@users.noreply.github.com",
+      "commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", `Add proof for ${added[0].branch}`,
+    ]).trim();
+    try {
+      run("git", ["push", "--quiet", url, `${commit}:refs/heads/${PROOF_BRANCH}`]);
+      return;
+    } catch (error) {
+      lastError = firstLine(error);
+      if (tolerate(() => remoteTip(url)) === tip) runFail(`push to ${PROOF_BRANCH} failed: ${lastError}`);
+    }
+  }
+  runFail(`push to ${PROOF_BRANCH} lost the race ${PUSH_TRIES} times: ${lastError}`);
+}
+
+async function status(url, base) {
+  const target = base ? url.replace("https://github.com", base) : url;
+  let code = 0;
+  for (let attempt = 0; attempt < CHECK_TRIES && code !== 200; attempt++) {
+    if (attempt > 0 && !base) await new Promise((done) => setTimeout(done, CHECK_WAIT_MS));
+    try {
+      const response = await fetch(target, { redirect: "follow" });
+      await response.body?.cancel();
+      code = response.status;
+    } catch {
+      code = 0;
+    }
+  }
+  return code;
+}
+
+async function attach(flags) {
+  const pr = parsePr(flags.pr);
+  const media = parseMedia(flags);
+  if (tolerate(() => run("git", ["rev-parse", "--git-dir"])) === null) runFail("run attach inside a git checkout");
+
+  const view = tolerate(() => JSON.parse(run("gh", ["pr", "view", flags.pr, "--json", "headRefName,headRepository,headRepositoryOwner,body"])));
+  if (!view) runFail(`gh could not read ${flags.pr}`);
+  if (!view.headRepository || !view.headRepositoryOwner) runFail(`the head repository of ${flags.pr} is gone`);
+  const head = { owner: view.headRepositoryOwner.login, repo: view.headRepository.name };
+  const branch = view.headRefName;
+  const files = media.map((m) => ({ ...m, branch, path: proofPath({ branch, hash12: m.hash12, name: m.name }) }));
+  const entries = media.map((m) => ({ kind: m.kind, caption: m.caption, url: proofUrl({ ...head, branch, hash12: m.hash12, name: m.name }) }));
+
+  try {
+    publish(`https://github.com/${head.owner}/${head.repo}.git`, files);
+  } catch (error) {
+    if (error instanceof RunError) throw error;
+    runFail(`push to ${PROOF_BRANCH} failed: ${firstLine(error)}`);
+  }
+
+  const merged = mergeBody(view.body ?? "", buildBlock(entries));
+  if (merged !== (view.body ?? "")) {
+    try {
+      run("gh", ["api", "--method", "PATCH", `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}`, "--input", "-"], { input: JSON.stringify({ body: merged }) });
+    } catch (error) {
+      runFail(`gh could not write the body of ${flags.pr}: ${firstLine(error)}`);
+    }
+  }
+
+  const base = process.env.PSTACK_PROOF_WEB_BASE;
+  const lines = [];
+  const bad = [];
+  for (const { url } of entries) {
+    const code = await status(url, base);
+    lines.push(`${code}  ${url}`);
+    if (code !== 200) bad.push(url);
+  }
+  return { code: bad.length ? 1 : 0, out: lines.join("\n"), err: bad.length ? `did not answer 200: ${bad.join(" ")}` : undefined };
+}
+
+function term(flags) {
+  let transcript;
+  try {
+    transcript = readFileSync(flags.in, "utf8");
+  } catch {
+    usageFail(`cannot read ${flags.in}`);
+  }
+  writeFileSync(flags.out, renderTerm(transcript, flags.title));
+  return { code: 0 };
+}
+
+export async function main(argv) {
+  const { command, flags } = parseArgs(argv);
+  return command === "term" ? term(flags) : attach(flags);
+}
+
+// node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  try {
+    const { code, out, err } = await main(process.argv.slice(2));
+    if (out) console.log(out);
+    if (err) console.error(err);
+    process.exitCode = code;
+  } catch (error) {
+    if (error instanceof UsageError) {
+      console.error(error.message);
+      process.exitCode = 2;
+    } else if (error instanceof RunError) {
+      console.error(error.message);
+      process.exitCode = 1;
+    } else throw error;
+  }
+}
