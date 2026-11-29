@@ -1,0 +1,288 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
+const poteto = join(repoRoot, "plugins/pstack/skills/poteto-mode");
+const script = join(poteto, "scripts/lessons.mjs");
+const SKILL = "plugins/pstack/skills/poteto-mode/SKILL.md";
+
+let store;
+let scratch;
+beforeEach(() => {
+  scratch = mkdtempSync(join(tmpdir(), "pstack-lessons-"));
+  store = join(scratch, "store");
+});
+afterEach(() => rmSync(scratch, { recursive: true, force: true }));
+
+function lessons(args, env = {}) {
+  const result = spawnSync("node", [script, ...args], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, HOME: scratch, PSTACK_LESSONS_DIR: store, ...env },
+  });
+  return { code: result.status, out: result.stdout.trimEnd(), err: result.stderr.trimEnd() };
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const target = "skills/poteto-mode/playbooks/opening-a-pr.md";
+const add = (key, evidence = "ev-1", extra = []) =>
+  lessons(["add", "--key", key, "--target", target, "--summary", "step names a tool", "--evidence", evidence, ...extra]);
+const NEXT = /^\d+ lessons? (?:needs?|ha(?:s|ve)) /;
+const lessonLines = (out) => out.split("\n").filter((line) => !NEXT.test(line)).join("\n");
+const nextStep = (out) => out.split("\n").filter((line) => NEXT.test(line));
+const listed = (args = []) => lessonLines(lessons(["list", ...args]).out);
+const tree = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).sort() : []);
+
+describe("add and list", () => {
+  test("one sighting reads open, seen once, and repeats converge", () => {
+    expect(add("opening-pr").code).toBe(0);
+    expect(listed()).toBe(`open  seen 1  opening-pr  ${target}  step names a tool`);
+    add("opening-pr");
+    expect(listed()).toContain("seen 1  opening-pr");
+    expect(tree(store)).toHaveLength(2);
+    add("opening-pr", "ev-2");
+    expect(listed()).toContain("open  seen 2  opening-pr");
+  });
+
+  test("an empty store prints nothing and exits 0", () => {
+    expect(lessons(["list"])).toEqual({ code: 0, out: "", err: "" });
+    expect(lessons(["list", "--json"])).toEqual({ code: 0, out: "", err: "" });
+  });
+
+  test("most seen first, ties by key", () => {
+    add("zeta-one");
+    add("alpha-one");
+    add("mid-one");
+    add("mid-one", "ev-2");
+    const keys = listed().split("\n").map((l) => l.split("  ")[2]);
+    expect(keys).toEqual(["mid-one", "alpha-one", "zeta-one"]);
+  });
+
+  test("a proposal prints on an indented line", () => {
+    add("with-proposal", "ev-1", ["--proposal", "make it a check"]);
+    expect(listed().split("\n")[1]).toBe("  proposal: make it a check");
+  });
+
+  test("--json carries the documented fields from the newest sighting", async () => {
+    add("json-one", "ev-1");
+    await sleep(15);
+    add("json-one", "ev-2", ["--proposal", "p"]);
+    lessons(["propose", "--key", "json-one", "--pr", "https://example.com/pull/9"]);
+    const [entry] = JSON.parse(listed(["--json"]));
+    expect(Object.keys(entry).sort()).toEqual(["evidence", "key", "pr", "proposal", "seen", "status", "summary", "target", "versions"]);
+    expect(entry).toMatchObject({ key: "json-one", status: "proposed", seen: 2, target, summary: "step names a tool", evidence: "ev-2", proposal: "p", pr: "https://example.com/pull/9" });
+    expect(Array.isArray(entry.versions)).toBe(true);
+    expect(entry.versions.length).toBeGreaterThan(0);
+  });
+
+  test("a sighting holds no working directory, session or user", () => {
+    add("clean-one");
+    const dir = join(store, "clean-one");
+    const file = readdirSync(dir).find((n) => n.startsWith("seen-"));
+    expect(/^seen-[0-9a-f]{12}\.json$/.test(file)).toBe(true);
+    const sighting = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    expect(Object.keys(sighting).sort()).toEqual(["at", "evidence", "key", "summary", "target", "version"]);
+  });
+});
+
+describe("lifecycle", () => {
+  test("propose, close, regress and propose again", async () => {
+    const url = "https://github.com/example/pstack/pull/1";
+    add("life-one");
+    expect(lessons(["propose", "--key", "life-one", "--pr", url]).code).toBe(0);
+    expect(listed()).toBe(`proposed  seen 1  life-one  ${target}  step names a tool\n  pr: ${url}`);
+    add("life-one", "ev-2");
+    expect(listed()).toContain("proposed  seen 2");
+
+    await sleep(15);
+    expect(lessons(["close", "--key", "life-one"]).code).toBe(0);
+    expect(listed()).toBe("");
+    expect(listed(["--all"])).toContain("closed  seen 2  life-one");
+
+    await sleep(15);
+    add("life-one", "ev-3");
+    expect(listed()).toBe(`regressed  seen 3  life-one  ${target}  step names a tool\n  pr: ${url}`);
+
+    const next = "https://github.com/example/pstack/pull/2";
+    lessons(["propose", "--key", "life-one", "--pr", next]);
+    expect(listed()).toContain("proposed  seen 3");
+    expect(listed()).toContain(`pr: ${next}`);
+  });
+
+  test("the same sighting repeated after a close regresses the lesson", async () => {
+    add("again-one");
+    await sleep(15);
+    lessons(["close", "--key", "again-one"]);
+    await sleep(15);
+    add("again-one");
+    expect(listed()).toContain("regressed  seen 1  again-one");
+  });
+});
+
+describe("usage errors exit 2 and write nothing", () => {
+  const full = ["--target", target, "--summary", "s", "--evidence", "e"];
+  test.each([
+    ["no arguments", []],
+    ["an unknown command", ["frobnicate"]],
+    ["a key with capitals", ["add", "--key", "Bad-Key", ...full]],
+    ["a key that is too short", ["add", "--key", "ab", ...full]],
+    ["a key that starts with a hyphen", ["add", "--key", "-bad-key", ...full]],
+    ["a missing key", ["add", ...full]],
+    ["an absolute target", ["add", "--key", "good-key", "--target", "/home/someone/project/file.md", "--summary", "s", "--evidence", "e"]],
+    ["a target that climbs out of the plugin", ["add", "--key", "good-key", "--target", "skills/../../secret.md", "--summary", "s", "--evidence", "e"]],
+    ["a missing evidence", ["add", "--key", "good-key", "--target", target, "--summary", "s"]],
+    ["an unknown flag", ["add", "--key", "good-key", ...full, "--color", "red"]],
+    ["a flag with no value", ["add", "--key", "good-key", ...full, "--proposal"]],
+    ["an unknown flag on list", ["list", "--verbose"]],
+    ["a flag on source", ["source", "--all"]],
+    ["propose on an unknown key", ["propose", "--key", "no-such-key", "--pr", "https://example.com/1"]],
+    ["close on an unknown key", ["close", "--key", "no-such-key"]],
+  ])("%s", (_, args) => {
+    const result = lessons(args);
+    expect(result.code).toBe(2);
+    expect(result.err.length).toBeGreaterThan(0);
+    expect(tree(store)).toEqual([]);
+  });
+
+  test("a non-https URL leaves the lesson unchanged", () => {
+    add("url-one");
+    const before = tree(store);
+    for (const url of ["http://example.com/1", "ftp://example.com/1", "example.com/pull/1", "https://"]) {
+      expect(lessons(["propose", "--key", "url-one", "--pr", url]).code).toBe(2);
+    }
+    expect(tree(store)).toEqual(before);
+    expect(listed()).toContain("open  seen 1");
+  });
+});
+
+describe("the output names the next step", () => {
+  const playbook = join(poteto, "playbooks/self-improve.md");
+
+  test("an open lesson sends add and list to the playbook, which exists", () => {
+    const added = nextStep(add("next-one").out);
+    expect(added).toEqual([expect.stringContaining(`1 lesson needs a fix. Before the final reply, follow ${playbook}`)]);
+    expect(existsSync(playbook)).toBe(true);
+    add("next-two");
+    expect(nextStep(lessons(["list"]).out)).toEqual([expect.stringContaining("2 lessons need a fix.")]);
+  });
+
+  test("a lesson with a PR out asks only for the PR's state", () => {
+    add("next-one");
+    lessons(["propose", "--key", "next-one", "--pr", "https://github.com/example/pstack/pull/1"]);
+    expect(nextStep(lessons(["list"]).out)).toEqual([`1 lesson has a PR out. Before the final reply, do step 2 of ${playbook}.`]);
+  });
+
+  test("a regressed lesson needs a fix again, and a closed one asks for nothing", async () => {
+    add("next-one");
+    lessons(["close", "--key", "next-one"]);
+    expect(lessons(["list", "--all"]).out).toBe(`closed  seen 1  next-one  ${target}  step names a tool`);
+    await sleep(15);
+    expect(nextStep(add("next-one", "ev-2").out)).toEqual([expect.stringContaining("1 lesson needs a fix.")]);
+  });
+
+  test("--json carries no next step", () => {
+    add("next-one");
+    expect(() => JSON.parse(lessons(["list", "--json"]).out)).not.toThrow();
+  });
+});
+
+describe("what a sighting records", () => {
+  const json = () => JSON.parse(lessons(["list", "--json"]).out);
+
+  test("a different summary or target is a different sighting", () => {
+    add("same-one");
+    lessons(["add", "--key", "same-one", "--target", target, "--summary", "another summary", "--evidence", "ev-1"]);
+    expect(json()[0].seen).toBe(2);
+    lessons(["add", "--key", "same-one", "--target", "skills/poteto-mode/SKILL.md", "--summary", "another summary", "--evidence", "ev-1"]);
+    expect(json()[0].seen).toBe(3);
+  });
+
+  test("versions lists the plugin's version once", () => {
+    add("version-one");
+    add("version-one", "ev-2");
+    const { version } = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/.claude-plugin/plugin.json"), "utf8"));
+    expect(json()[0].versions).toEqual([version]);
+  });
+
+  test("the proposal survives a later sighting that has none", () => {
+    add("keep-one", "ev-1", ["--proposal", "make it a check"]);
+    add("keep-one", "ev-2");
+    expect(json()[0].proposal).toBe("make it a check");
+  });
+});
+
+describe("readers skip what is not a sighting", () => {
+  test("a stray temp file and garbage JSON change nothing", () => {
+    add("junk-one");
+    const before = listed();
+    const dir = join(store, "junk-one");
+    const whole = readFileSync(join(dir, readdirSync(dir)[0]), "utf8");
+    writeFileSync(join(dir, "seen-aaaaaaaaaaaa.json.123.tmp"), '{"half');
+    writeFileSync(join(dir, "seen-dddddddddddd.json.456.tmp"), whole);
+    writeFileSync(join(dir, "seen-bbbbbbbbbbbb.json"), "not json");
+    writeFileSync(join(dir, "seen-cccccccccccc.json"), '{"key":"junk-one"}');
+    writeFileSync(join(dir, "pr.json"), '{"at":"2026-01-01T00:00:00.000Z"}');
+    writeFileSync(join(dir, "closed.json"), "{}");
+    expect(listed()).toBe(before);
+    mkdirSync(join(store, "empty-dir"));
+    writeFileSync(join(store, "stray.json"), "{}");
+    expect(listed()).toBe(before);
+  });
+});
+
+describe("source", () => {
+  const tree1 = () => {
+    const root = join(scratch, "checkout");
+    mkdirSync(join(root, "plugins/pstack/skills/poteto-mode"), { recursive: true });
+    writeFileSync(join(root, SKILL), "# stub\n");
+    return root;
+  };
+
+  test("PSTACK_SOURCE at a checkout prints it", () => {
+    const root = tree1();
+    expect(lessons(["source"], { PSTACK_SOURCE: root })).toMatchObject({ code: 0, out: realpathSync(root) });
+  });
+
+  test("a directory without the skill exits 1", () => {
+    const empty = join(scratch, "empty");
+    mkdirSync(empty);
+    const result = lessons(["source"], { PSTACK_SOURCE: empty });
+    expect(result.code).toBe(1);
+    expect(result.out).toBe("");
+    expect(result.err.split("\n")).toHaveLength(1);
+  });
+
+  test("a managed plugin copy exits 1", () => {
+    for (const managed of ["plugins/cache/x/pstack", "plugins/marketplaces/x"]) {
+      const root = join(scratch, managed);
+      mkdirSync(join(root, "plugins/pstack/skills/poteto-mode"), { recursive: true });
+      writeFileSync(join(root, SKILL), "# stub\n");
+      expect(lessons(["source"], { PSTACK_SOURCE: root }).code).toBe(1);
+    }
+  });
+
+  test("with PSTACK_SOURCE unset it finds the checkout holding the script", () => {
+    const result = lessons(["source"]);
+    expect(result.code).toBe(0);
+    expect(result.out).toBe(repoRoot);
+  });
+});
+
+describe("the text names only commands the script accepts", () => {
+  test.each(["SKILL.md", "playbooks/self-improve.md"])("%s", (file) => {
+    const text = readFileSync(join(poteto, file), "utf8");
+    const named = [...text.matchAll(/lessons\.mjs ([a-z]+)/g)].map((m) => m[1]);
+    for (const command of named) {
+      expect(lessons([command, "--no-such-flag"]).err).toContain("unknown flag");
+    }
+  });
+
+  test("the playbook names every command", () => {
+    const text = readFileSync(join(poteto, "playbooks/self-improve.md"), "utf8");
+    const named = new Set([...text.matchAll(/lessons\.mjs ([a-z]+)/g)].map((m) => m[1]));
+    expect([...named].sort()).toEqual(["close", "list", "propose", "source"]);
+  });
+});

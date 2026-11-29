@@ -29,6 +29,7 @@ test.each(["validate-skills.mjs", "sync.mjs"])("%s runs when its path crosses a 
 const skillScriptArgs = {
   "poteto-mode/scripts/check-playbooks.mjs": ["missing-dir"],
   "poteto-mode/scripts/codex-session-effort.mjs": [],
+  "poteto-mode/scripts/lessons.mjs": ["source"],
   "poteto-mode/scripts/worktree-audit.mjs": [],
   "reflect/scripts/claude-project-dir.mjs": ["missing-dir"],
   "reflect/scripts/find-transcript.mjs": [],
