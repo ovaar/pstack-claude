@@ -105,3 +105,9 @@ if [ "$runtime" = minimax ]; then
 fi
 
 cat "${CLAUDE_PLUGIN_ROOT}/hooks/session-start-context.md"
+
+# Claude Code sessions also see pstack's open lessons, so none has to remember
+# to list them. The lessons script prints nothing and exits 0 when it fails.
+if [ "$runtime" = claude ] && command -v node >/dev/null 2>&1; then
+  node "${CLAUDE_PLUGIN_ROOT}/skills/poteto-mode/scripts/lessons.mjs" context 2>/dev/null || true
+fi
