@@ -403,3 +403,181 @@ describe("prune-remote", () => {
     expect(remoteHas()).toBe(true);
   });
 });
+
+describe("context", () => {
+  const context = () => lessons(["context"]);
+  const entry = (key) => `- ${key} (${target}): step names a tool`;
+
+  test("an empty store prints nothing and exits 0", () => {
+    expect(context()).toEqual({ code: 0, out: "", err: "" });
+  });
+
+  test("one open lesson prints a heading and its line", () => {
+    add("open-one");
+    const [heading, ...rest] = context().out.split("\n");
+    expect(heading).toMatch(/pstack itself/);
+    expect(heading.startsWith("- ")).toBe(false);
+    expect(rest).toEqual([entry("open-one")]);
+  });
+
+  test("twelve lessons print the ten most seen and a count of the rest", () => {
+    for (let i = 10; i < 22; i++) add(`lesson-${i}`);
+    add("lesson-21", "ev-2");
+    const lines = context().out.split("\n").slice(1);
+    expect(lines).toHaveLength(11);
+    expect(lines[0]).toBe(entry("lesson-21"));
+    expect(lines.slice(1, 10)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18].map((i) => entry(`lesson-${i}`)));
+    expect(lines[10]).toBe("… and 2 more");
+  });
+
+  test("a proposed or regressed lesson prints, a closed one does not", async () => {
+    add("proposed-one");
+    lessons(["propose", "--key", "proposed-one", "--pr", "https://example.com/pull/1"]);
+    add("closed-one");
+    lessons(["close", "--key", "closed-one"]);
+    add("regressed-one");
+    lessons(["close", "--key", "regressed-one"]);
+    await sleep(15);
+    add("regressed-one", "ev-2");
+    const out = context().out;
+    expect(out).toContain(entry("proposed-one"));
+    expect(out).toContain(entry("regressed-one"));
+    expect(out).not.toContain("closed-one");
+  });
+
+  test("it never sends the session to fix pstack", () => {
+    add("open-one");
+    expect(lessons(["list"]).out).toContain("needs a fix");
+    expect(context().out).not.toContain("needs a fix");
+    expect(context().out).not.toContain("self-improve");
+  });
+
+  test("a corrupt store prints nothing and exits 0", () => {
+    mkdirSync(join(store, "broken-one"), { recursive: true });
+    writeFileSync(join(store, "broken-one", "seen-aaaaaaaaaaaa.json"), "{not json");
+    expect(context()).toEqual({ code: 0, out: "", err: "" });
+    rmSync(store, { recursive: true });
+    writeFileSync(store, "a file where the store should be");
+    expect(context()).toEqual({ code: 0, out: "", err: "" });
+  });
+});
+
+describe("stop", () => {
+  const lessonsAt = "/opt/pstack/skills/poteto-mode/scripts/lessons.mjs";
+  const ran = (step) => `node "${lessonsAt}" ${step}`;
+  const recorded = ran(`add --key open-one --target ${target} --summary s --evidence e`);
+  const bash = (command) => ({
+    type: "assistant",
+    message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "Bash", input: { command } }] },
+  });
+  const userSaid = (text) => ({ type: "user", message: { role: "user", content: text } });
+  const toolSaid = (text) => ({
+    type: "user",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: text }] },
+  });
+  const transcript = (entries) => {
+    const path = join(scratch, "transcript.jsonl");
+    writeFileSync(path, `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
+    return path;
+  };
+  const input = (path, active = false) => JSON.stringify({ hook_event_name: "Stop", session_id: "s", transcript_path: path, stop_hook_active: active });
+  const stopWith = (stdin, env = {}, command = ["node", script, "stop"]) => {
+    const r = spawnSync(command[0], command.slice(1), {
+      input: stdin,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, HOME: scratch, PSTACK_LESSONS_DIR: store, ...env },
+    });
+    return { code: r.status, out: r.stdout, err: r.stderr };
+  };
+  const lets = { code: 0, out: "", err: "" };
+  const holds = (result) => {
+    expect(result.code).toBe(0);
+    expect(result.err).toBe("");
+    const decision = JSON.parse(result.out);
+    expect(Object.keys(decision).sort()).toEqual(["decision", "reason"]);
+    expect(decision.decision).toBe("block");
+    const playbook = decision.reason.match(/(\/\S+\/self-improve\.md)/)?.[1];
+    expect(playbook && existsSync(playbook)).toBe(true);
+    expect(decision.reason).toContain("lessons.mjs source");
+  };
+
+  test("an open lesson and a session that ran add and nothing after holds the stop", () => {
+    add("open-one");
+    holds(stopWith(input(transcript([userSaid("go"), bash(recorded)]))));
+  });
+
+  test("an add after the fix started holds the stop again", () => {
+    add("open-one");
+    holds(stopWith(input(transcript([bash(recorded), bash(ran("source")), bash(ran("add --key other-one"))]))));
+  });
+
+  test.each(["source", "kickoff --key open-one", "propose --key open-one --pr https://example.com/pull/1"])(
+    "add followed by %s lets the stop through",
+    (step) => {
+      add("open-one");
+      expect(stopWith(input(transcript([bash(recorded), bash(ran(step))])))).toEqual(lets);
+    },
+  );
+
+  test("add and source in one command lets the stop through", () => {
+    add("open-one");
+    expect(stopWith(input(transcript([bash(`${recorded} && ${ran("source")}`)])))).toEqual(lets);
+  });
+
+  test("an empty store lets a session that ran add through", () => {
+    expect(stopWith(input(transcript([bash(recorded)])))).toEqual(lets);
+  });
+
+  test("a closed or proposed lesson alone lets the stop through", () => {
+    add("closed-one");
+    lessons(["close", "--key", "closed-one"]);
+    add("proposed-one");
+    lessons(["propose", "--key", "proposed-one", "--pr", "https://example.com/pull/1"]);
+    expect(stopWith(input(transcript([bash(recorded)])))).toEqual(lets);
+  });
+
+  test("stop_hook_active lets the stop through", () => {
+    add("open-one");
+    expect(stopWith(input(transcript([bash(recorded)]), true))).toEqual(lets);
+  });
+
+  test("add quoted in a prompt, a tool result or a skill body lets the stop through", () => {
+    add("open-one");
+    const path = transcript([
+      userSaid(`run ${recorded}`),
+      toolSaid(`Base directory for this skill\n${recorded}`),
+      { type: "assistant", message: { role: "assistant", content: [{ type: "text", text: recorded }] } },
+      { type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_2", name: "Agent", input: { prompt: recorded, command: recorded } }] } },
+      bash("ls lessons.mjs"),
+    ]);
+    expect(stopWith(input(path))).toEqual(lets);
+  });
+
+  test.each([
+    ["empty stdin", ""],
+    ["stdin that is not JSON", "Stop hook\n"],
+    ["JSON without a transcript", "{}"],
+    ["a missing transcript file", null],
+  ])("%s lets the stop through", (_, stdin) => {
+    add("open-one");
+    expect(stopWith(stdin ?? input(join(scratch, "no-such.jsonl")))).toEqual(lets);
+  });
+
+  test("PSTACK_SESSION_HOOK=off lets the stop through", () => {
+    add("open-one");
+    expect(stopWith(input(transcript([bash(recorded)])), { PSTACK_SESSION_HOOK: "off" })).toEqual(lets);
+  });
+
+  test("the shipped Stop hook runs a command the script accepts", () => {
+    const hooks = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/hooks/hooks.json"), "utf8")).hooks.Stop;
+    expect(hooks).toHaveLength(1);
+    expect(hooks[0].matcher).toBeUndefined();
+    const [{ command }] = hooks[0].hooks;
+    const named = command.match(/lessons\.mjs"? ([a-z-]+)/)?.[1];
+    expect(lessons([named, "--no-such-flag"]).err).toContain("unknown flag");
+    add("open-one");
+    const shell = ["sh", "-c", command];
+    holds(stopWith(input(transcript([bash(recorded)])), { CLAUDE_PLUGIN_ROOT: join(repoRoot, "plugins/pstack") }, shell));
+    expect(stopWith("", { CLAUDE_PLUGIN_ROOT: join(repoRoot, "plugins/pstack") }, shell)).toEqual(lets);
+  });
+});
