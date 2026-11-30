@@ -1,6 +1,6 @@
 // Each runtime's shipped SessionStart command, run for real: the mandate is
 // injected unless that runtime's model sheet turns it off.
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -601,5 +601,43 @@ describe("a plugin root with a backslash", () => {
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+// A Claude Code session start also prints pstack's open lessons after the
+// mandate, from the store PSTACK_LESSONS_DIR names.
+describe("Claude Code SessionStart lessons", () => {
+  const lessonsScript = join(pluginRoot, "skills/poteto-mode/scripts/lessons.mjs");
+  let store;
+  beforeEach(() => {
+    store = mkdtempSync(join(tmpdir(), "pstack-lessons-"));
+  });
+  afterEach(() => rmSync(store, { recursive: true, force: true }));
+  const lessons = (...args) =>
+    spawnSync("node", [lessonsScript, ...args], { env: { PATH: process.env.PATH, PSTACK_LESSONS_DIR: store }, encoding: "utf8" }).stdout;
+  const record = () =>
+    lessons("add", "--key", "some-lesson", "--target", "skills/poteto-mode/SKILL.md", "--summary", "a step is wrong", "--evidence", "e");
+  const hook = (runtime = "claude", extraEnv = {}) => runHook(runtime, null, undefined, { PSTACK_LESSONS_DIR: store, ...extraEnv });
+
+  test("an empty store prints exactly the mandate", () => {
+    expect(hook()).toEqual({ status: 0, out: mandate, err: "" });
+  });
+
+  test("an open lesson's context follows the mandate", () => {
+    record();
+    const context = lessons("context");
+    expect(context).toContain("- some-lesson (skills/poteto-mode/SKILL.md): a step is wrong\n");
+    expect(hook()).toEqual({ status: 0, out: mandate + context, err: "" });
+  });
+
+  test("PSTACK_SESSION_HOOK=off prints nothing with an open lesson", () => {
+    record();
+    expect(hook("claude", { PSTACK_SESSION_HOOK: "off" })).toEqual({ status: 0, out: "", err: "" });
+  });
+
+  test("Codex and MiniMax Code print their mandate alone", () => {
+    record();
+    expect(hook("codex")).toEqual({ status: 0, out: mandate, err: "" });
+    expect(hook("minimax")).toEqual({ status: 0, out: minimaxMandate, err: "" });
   });
 });

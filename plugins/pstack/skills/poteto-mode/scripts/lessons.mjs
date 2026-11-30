@@ -20,7 +20,9 @@ const USAGE = `usage:
   lessons.mjs close --key <key>
   lessons.mjs prune-remote --key <key> --head <sha> [--remote <name>]
   lessons.mjs source
-  lessons.mjs kickoff --key <key>`;
+  lessons.mjs kickoff --key <key>
+  lessons.mjs context
+  lessons.mjs stop < <hook input JSON>`;
 
 const FLAGS = {
   add: { value: ["key", "target", "summary", "evidence", "proposal"], required: ["key", "target", "summary", "evidence"] },
@@ -30,6 +32,8 @@ const FLAGS = {
   "prune-remote": { value: ["key", "head", "remote"], required: ["key", "head"] },
   source: {},
   kickoff: { value: ["key"], required: ["key"] },
+  context: {},
+  stop: {},
 };
 
 class UsageError extends Error {}
@@ -152,17 +156,19 @@ function render(l) {
   return out.join("\n");
 }
 
+const PLAYBOOK = resolve(HERE, "../playbooks/self-improve.md");
+const isDue = (l) => l.status === "open" || l.status === "regressed";
+
 // The output names the next action, because a rule far from the moment of action is skipped.
 function nextStep(lessons) {
-  const playbook = resolve(HERE, "../playbooks/self-improve.md");
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const due = lessons.filter((l) => l.status === "open" || l.status === "regressed").length;
+  const due = lessons.filter(isDue).length;
   const out = lessons.filter((l) => l.status === "proposed").length;
   if (due > 0)
     return [
-      `${count(due, "lesson needs", "lessons need")} a fix. Before the final reply, follow ${playbook}. It works in pstack's own checkout, never in your project, so a read-only task still runs it. A subagent reports the lesson to its parent instead.`,
+      `${count(due, "lesson needs", "lessons need")} a fix. Before the final reply, follow ${PLAYBOOK}. It works in pstack's own checkout, never in your project, so a read-only task still runs it. A subagent reports the lesson to its parent instead.`,
     ];
-  if (out > 0) return [`${count(out, "lesson has", "lessons have")} a PR out. Before the final reply, do step 2 of ${playbook}.`];
+  if (out > 0) return [`${count(out, "lesson has", "lessons have")} a PR out. Before the final reply, do step 2 of ${PLAYBOOK}.`];
   return [];
 }
 
@@ -231,9 +237,8 @@ export function sourceRoot() {
 export function kickoff(store, flags) {
   const lesson = readLesson(store, flags.key);
   if (!lesson) fail(`unknown lesson: ${flags.key}`);
-  const playbook = resolve(HERE, "../playbooks/self-improve.md");
-  const steps = readFileSync(playbook, "utf8").split("\n").filter((l) => /^[78]\. /.test(l));
-  if (steps.length !== 2) fail(`${playbook} has no steps 7 and 8`);
+  const steps = readFileSync(PLAYBOOK, "utf8").split("\n").filter((l) => /^[78]\. /.test(l));
+  if (steps.length !== 2) fail(`${PLAYBOOK} has no steps 7 and 8`);
   const root = sourceRoot();
   return [
     "Goal: a poteto-mode run recorded one way pstack itself got in its way. You fix that one lesson and open one PR for it.",
@@ -244,6 +249,82 @@ export function kickoff(store, flags) {
     "You open this PR yourself.",
     `Then run: node ${join(HERE, "lessons.mjs")} propose --key ${flags.key} --pr <url>`,
   ].join("\n\n");
+}
+
+const CONTEXT_MAX = 10;
+
+// What a session start should know: pstack's own known defects, to work around. It never sends the session to
+// fix them, since that session may work in an unrelated project. Prints nothing when there are none.
+export function context(store) {
+  const shown = readLessons(store).filter((l) => l.status !== "closed");
+  if (shown.length === 0) return undefined;
+  const out = [
+    "Known defects in pstack itself, recorded as pstack lessons. Work around each one:",
+    ...shown.slice(0, CONTEXT_MAX).map((l) => `- ${l.key} (${l.target}): ${l.summary}`),
+  ];
+  if (shown.length > CONTEXT_MAX) out.push(`… and ${shown.length - CONTEXT_MAX} more`);
+  return out.join("\n");
+}
+
+const STEP = /lessons\.mjs["']?\s+(add|source|kickoff|propose)\b/g;
+
+// The add, source, kickoff and propose steps this session's Bash tool ran, in order. Only a tool call counts,
+// so a skill body, a prompt or a tool result that quotes a command does not.
+function stepsRun(transcript) {
+  const steps = [];
+  for (const text of readFileSync(transcript, "utf8").split("\n")) {
+    if (!text.includes("lessons.mjs")) continue;
+    let entry;
+    try {
+      entry = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    if (entry?.type !== "assistant" || !Array.isArray(entry.message?.content)) continue;
+    for (const block of entry.message.content) {
+      if (block?.type !== "tool_use" || block.name !== "Bash" || typeof block.input?.command !== "string") continue;
+      steps.push(...[...block.input.command.matchAll(STEP)].map((m) => m[1]));
+    }
+  }
+  return steps;
+}
+
+// The Stop hook. It holds the stop once when this session recorded a lesson and ran no step of its fix after.
+// Every other case, a broken input included, lets the stop through.
+export function stop(store, input) {
+  if (process.env.PSTACK_SESSION_HOOK === "off") return undefined;
+  let hook;
+  try {
+    hook = JSON.parse(input);
+  } catch {
+    return undefined;
+  }
+  if (!hook || hook.stop_hook_active === true || typeof hook.transcript_path !== "string") return undefined;
+  if (!readLessons(store).some(isDue)) return undefined;
+  if (stepsRun(hook.transcript_path).at(-1) !== "add") return undefined;
+  const reason =
+    `This session recorded a pstack lesson and has not started its fix. Before the final reply, follow ${PLAYBOOK}, ` +
+    `starting with \`node ${join(HERE, "lessons.mjs")} source\`. It works in pstack's own checkout, never in your project. ` +
+    "A subagent reports the lesson to its parent instead.";
+  return JSON.stringify({ decision: "block", reason });
+}
+
+function readStdin() {
+  if (process.stdin.isTTY) return "";
+  try {
+    return readFileSync(0, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+// A hook never fails the session: any error prints nothing.
+function quietly(read) {
+  try {
+    return { code: 0, out: read() };
+  } catch {
+    return { code: 0 };
+  }
 }
 
 export function run(argv) {
@@ -260,6 +341,8 @@ export function run(argv) {
     return pruneRemote(root, flags);
   }
   if (command === "kickoff") return { code: 0, out: kickoff(store, flags) };
+  if (command === "context") return quietly(() => context(store));
+  if (command === "stop") return quietly(() => stop(store, readStdin()));
   if (command === "list") {
     const lessons = readLessons(store).filter((l) => flags.all || l.status !== "closed");
     if (lessons.length === 0) return { code: 0 };
