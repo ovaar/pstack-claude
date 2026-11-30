@@ -2,17 +2,22 @@
 // Puts a picture of a change working into a pull request's body.
 //
 //   proof.mjs term --in <transcript file> --out <file.svg> [--title <text>]
-//   proof.mjs attach --pr <https PR url> --media <path> --caption <text> [--media <path> --caption <text>]...
+//   proof.mjs attach --pr <https PR url> [--task <task>] --media <path> --caption <text> [--media <path> --caption <text>]...
+//   proof.mjs prune --repo <owner/repo> --task <task>
 //
 // `term` draws a saved terminal transcript as an SVG terminal window. It runs
 // no command itself.
 //
-// `attach` publishes each medium to the orphan branch `pr-proof` of the PR's
-// head repository, at `<head-branch>/<hash12>-<basename>`, then rewrites the
-// block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
-// body. The branch is built with git plumbing, so the checkout's working tree,
+// `attach` publishes each medium to the orphan branch `pr-assets/<task>` of the
+// PR's head repository, at `<hash12>-<basename>`, then rewrites the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
+// body with `blob/...?raw=true` links. `--task` defaults to the PR's head branch;
+// every PR of one task passes the same task and shares one branch. The branch is built with git plumbing, so the checkout's working tree,
 // index and HEAD are never touched. Files are only ever added, and a push that
 // loses a race is rebuilt on the new tip, three tries at most.
+//
+// `prune` deletes `pr-assets/<task>` once no open PR body in the repository
+// links into it. It keeps the branch and exits 1 naming the open PRs
+// otherwise, and exits 0 when the branch is already gone.
 //
 // Test seam: PSTACK_PROOF_WEB_BASE replaces `https://github.com` in the final
 // URL check only, and makes its retries skip the wait. The body keeps the real
@@ -30,19 +35,24 @@ import { fileURLToPath } from "node:url";
 
 const USAGE = `usage:
   proof.mjs term --in <transcript file> --out <file.svg> [--title <text>]
-  proof.mjs attach --pr <https PR url> --media <path> --caption <text> [--media <path> --caption <text>]...`;
+  proof.mjs attach --pr <https PR url> [--task <task>] --media <path> --caption <text> [--media <path> --caption <text>]...
+  proof.mjs prune --repo <owner/repo> --task <task>`;
 
 const FLAGS = {
   term: { value: ["in", "out", "title"], required: ["in", "out"] },
-  attach: { value: ["pr", "media", "caption"], repeat: ["media", "caption"], required: ["pr"] },
+  attach: { value: ["pr", "task", "media", "caption"], repeat: ["media", "caption"], required: ["pr"] },
+  prune: { value: ["repo", "task"], required: ["repo", "task"] },
 };
 
-export const PROOF_BRANCH = "pr-proof";
+export const BRANCH_PREFIX = "pr-assets/";
+export const proofBranch = (task) => `${BRANCH_PREFIX}${task}`;
 export const START = "<!-- pstack-proof -->";
 export const END = "<!-- /pstack-proof -->";
 export const MAX_BYTES = 10 * 1024 * 1024;
 const IMAGES = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
 const VIDEOS = new Set([".mp4", ".mov", ".webm"]);
+const TASK_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const REPO = /^([^/\s]+)\/([^/\s]+)$/;
 const PR_URL = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)$/;
 const PUSH_TRIES = 3;
 const CHECK_TRIES = 5;
@@ -138,10 +148,18 @@ export function classifyMedia(path) {
 
 const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
 
-export const proofPath = ({ branch, hash12, name }) => `${branch}/${hash12}-${name}`;
+// A task is a ref path: slash-separated segments of letters, digits, `.`, `_`
+// and `-`, each starting with a letter or digit. A PR head branch such as
+// `fix/EL-1-x` is one. No segment is `..`, ends in `.lock` or `.`, so the
+// result is a ref name git accepts and a name that needs no URL escaping.
+export function validTask(task) {
+  return task.split("/").every((segment) => TASK_SEGMENT.test(segment) && !segment.includes("..") && !segment.endsWith(".lock") && !segment.endsWith("."));
+}
 
-export const proofUrl = ({ owner, repo, branch, hash12, name }) =>
-  `https://github.com/${owner}/${repo}/raw/${PROOF_BRANCH}/${encodePath(proofPath({ branch, hash12, name }))}`;
+export const proofPath = ({ hash12, name }) => `${hash12}-${name}`;
+
+export const proofUrl = ({ owner, repo, task, hash12, name }) =>
+  `https://github.com/${owner}/${repo}/blob/${proofBranch(task)}/${encodePath(proofPath({ hash12, name }))}?raw=true`;
 
 const escapeCaption = (caption) => caption.replace(/[\\[\]]/g, "\\$&");
 
@@ -209,6 +227,17 @@ export function parseMedia({ media, caption }) {
   });
 }
 
+export function parseTask(task) {
+  if (!validTask(task)) usageFail(`not a safe task name (letters, digits, . _ - and / between segments): ${task}`);
+  return task;
+}
+
+export function parseRepo(repo) {
+  const match = REPO.exec(repo);
+  if (!match) usageFail(`not an <owner>/<repo>: ${repo}`);
+  return { owner: match[1], repo: match[2] };
+}
+
 export function parsePr(url) {
   const match = PR_URL.exec(url);
   if (!match) usageFail(`not a https://github.com/<owner>/<repo>/pull/<n> URL: ${url}`);
@@ -231,8 +260,8 @@ const tolerate = (fn) => {
   }
 };
 
-function remoteTip(url) {
-  const out = run("git", ["ls-remote", url, `refs/heads/${PROOF_BRANCH}`]).trim();
+function remoteTip(url, branch) {
+  const out = run("git", ["ls-remote", url, `refs/heads/${branch}`]).trim();
   return out ? out.split(/\s/)[0] : null;
 }
 
@@ -262,13 +291,13 @@ function writeTree(files) {
 
 // Adds each medium the tip lacks and pushes one commit on top of the tip.
 // Returns nothing to say when the tip already holds every file.
-function publish(url, files) {
+function publish(url, branch, files) {
   let lastError = "";
   for (let attempt = 0; attempt < PUSH_TRIES; attempt++) {
-    const tip = remoteTip(url);
+    const tip = remoteTip(url, branch);
     let existing = new Map();
     if (tip) {
-      run("git", ["fetch", "--quiet", url, `refs/heads/${PROOF_BRANCH}`]);
+      run("git", ["fetch", "--quiet", url, `refs/heads/${branch}`]);
       existing = treeFiles("FETCH_HEAD");
     }
     const added = files.filter((file) => !existing.has(file.path));
@@ -278,17 +307,17 @@ function publish(url, files) {
     const tree = writeTree(next);
     const commit = run("git", [
       "-c", "user.name=pstack proof", "-c", "user.email=pstack-proof@users.noreply.github.com",
-      "commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", `Add proof for ${added[0].branch}`,
+      "commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", `Add proof to ${branch}`,
     ]).trim();
     try {
-      run("git", ["push", "--quiet", url, `${commit}:refs/heads/${PROOF_BRANCH}`]);
+      run("git", ["push", "--quiet", url, `${commit}:refs/heads/${branch}`]);
       return;
     } catch (error) {
       lastError = firstLine(error);
-      if (tolerate(() => remoteTip(url)) === tip) runFail(`push to ${PROOF_BRANCH} failed: ${lastError}`);
+      if (tolerate(() => remoteTip(url, branch)) === tip) runFail(`push to ${branch} failed: ${lastError}`);
     }
   }
-  runFail(`push to ${PROOF_BRANCH} lost the race ${PUSH_TRIES} times: ${lastError}`);
+  runFail(`push to ${branch} lost the race ${PUSH_TRIES} times: ${lastError}`);
 }
 
 async function status(url, base) {
@@ -307,27 +336,30 @@ async function status(url, base) {
   return code;
 }
 
-const onBranch = ({ owner, repo }, path) =>
-  tolerate(() => run("gh", ["api", `repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${PROOF_BRANCH}`, "--jq", ".sha"]).trim()) ? true : false;
+const onBranch = ({ owner, repo }, branch, path) =>
+  tolerate(() => run("gh", ["api", `repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${branch}`, "--jq", ".sha"]).trim()) ? true : false;
 
 async function attach(flags) {
   const pr = parsePr(flags.pr);
   const media = parseMedia(flags);
+  if (flags.task !== undefined) parseTask(flags.task);
   if (tolerate(() => run("git", ["rev-parse", "--git-dir"])) === null) runFail("run attach inside a git checkout");
 
   const view = tolerate(() => JSON.parse(run("gh", ["pr", "view", flags.pr, "--json", "headRefName,headRepository,headRepositoryOwner,body"])));
   if (!view) runFail(`gh could not read ${flags.pr}`);
   if (!view.headRepository || !view.headRepositoryOwner) runFail(`the head repository of ${flags.pr} is gone`);
   const head = { owner: view.headRepositoryOwner.login, repo: view.headRepository.name };
-  const branch = view.headRefName;
-  const files = media.map((m) => ({ ...m, branch, path: proofPath({ branch, hash12: m.hash12, name: m.name }) }));
-  const entries = media.map((m) => ({ kind: m.kind, caption: m.caption, url: proofUrl({ ...head, branch, hash12: m.hash12, name: m.name }) }));
+  const task = flags.task ?? view.headRefName;
+  if (!validTask(task)) runFail(`the head branch ${task} is not a safe task name, pass --task`);
+  const branch = proofBranch(task);
+  const files = media.map((m) => ({ ...m, path: proofPath(m) }));
+  const entries = media.map((m) => ({ kind: m.kind, caption: m.caption, url: proofUrl({ ...head, task, hash12: m.hash12, name: m.name }) }));
 
   try {
-    publish(`https://github.com/${head.owner}/${head.repo}.git`, files);
+    publish(`https://github.com/${head.owner}/${head.repo}.git`, branch, files);
   } catch (error) {
     if (error instanceof RunError) throw error;
-    runFail(`push to ${PROOF_BRANCH} failed: ${firstLine(error)}`);
+    runFail(`push to ${branch} failed: ${firstLine(error)}`);
   }
 
   const merged = mergeBody(view.body ?? "", buildBlock(entries));
@@ -344,11 +376,41 @@ async function attach(flags) {
   const bad = [];
   for (const [i, { url }] of entries.entries()) {
     const code = await status(url, base);
-    const signedIn = code !== 200 && onBranch(head, files[i].path);
+    const signedIn = code !== 200 && onBranch(head, branch, files[i].path);
     lines.push(`${signedIn ? "auth" : code}  ${url}`);
     if (code !== 200 && !signedIn) bad.push(url);
   }
   return { code: bad.length ? 1 : 0, out: lines.join("\n"), err: bad.length ? `did not answer 200: ${bad.join(" ")}` : undefined };
+}
+
+function prune(flags) {
+  const task = parseTask(flags.task);
+  const { owner, repo } = parseRepo(flags.repo);
+  const branch = proofBranch(task);
+  const url = `https://github.com/${owner}/${repo}.git`;
+  let tip;
+  try {
+    tip = remoteTip(url, branch);
+  } catch (error) {
+    runFail(`could not read ${branch} on ${flags.repo}: ${firstLine(error)}`);
+  }
+  if (!tip) return { code: 0, out: `${branch} is not on ${flags.repo}` };
+  let open;
+  try {
+    open = JSON.parse(run("gh", ["pr", "list", "--repo", flags.repo, "--state", "open", "--limit", "1000", "--json", "number,body"]));
+  } catch (error) {
+    runFail(`gh could not list the open PRs of ${flags.repo}: ${firstLine(error)}`);
+  }
+  const marker = `${branch}/`;
+  const holding = open.filter((pr) => (pr.body ?? "").includes(marker)).map((pr) => `#${pr.number}`);
+  if (holding.length) return { code: 1, err: `kept ${branch}, open PRs still link to it: ${holding.join(" ")}` };
+  try {
+    run("git", ["push", "--quiet", url, "--delete", `refs/heads/${branch}`]);
+  } catch (error) {
+    if (tolerate(() => remoteTip(url, branch)) === null) return { code: 0, out: `${branch} is not on ${flags.repo}` };
+    runFail(`could not delete ${branch}: ${firstLine(error)}`);
+  }
+  return { code: 0, out: `deleted ${branch} on ${flags.repo}` };
 }
 
 function term(flags) {
@@ -364,7 +426,8 @@ function term(flags) {
 
 export async function main(argv) {
   const { command, flags } = parseArgs(argv);
-  return command === "term" ? term(flags) : attach(flags);
+  if (command === "term") return term(flags);
+  return command === "prune" ? prune(flags) : attach(flags);
 }
 
 // node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
