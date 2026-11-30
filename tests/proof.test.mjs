@@ -265,6 +265,19 @@ describe("attach", () => {
     expect(result.out).toBe(`200  https://github.com/octo/repo/blob/pr-assets/feat/shot/${hash12(ctx.files.spaced)}-my%20shot.png?raw=true`);
   });
 
+  test("a file already named <hash12>-<name> is published under one hash prefix, and a shorter hex prefix is kept", async () => {
+    const bytes = readFileSync(ctx.files.png);
+    const own = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+    const downloaded = join(ctx.dir, "media", `${own}-shot.png`);
+    const short = join(ctx.dir, "media", "abcdef01234-keep.png");
+    writeFileSync(downloaded, bytes);
+    writeFileSync(short, Buffer.from([0x89, 0x50, 0x4e, 0x47, 7, 7]));
+    const result = await proof(attachArgs([downloaded, "Re-attached"], [short, "Short prefix"]));
+    expect(result.code).toBe(0);
+    expect(branchFiles().sort()).toEqual([`${own}-shot.png`, `${hash12(short)}-abcdef01234-keep.png`].sort());
+    expect(result.out).toContain(`/${BR}/${own}-shot.png?raw=true`);
+  });
+
   test("the checkout's status, HEAD and branch are the same afterwards", async () => {
     const snapshot = () => ({
       status: sh(ctx.checkout, "status", "--porcelain"),

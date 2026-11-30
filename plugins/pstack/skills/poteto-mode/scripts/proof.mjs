@@ -223,7 +223,7 @@ export function parseMedia({ media, caption }) {
     if (text.includes("<!--")) usageFail(`caption holds a comment marker: ${text}`);
     const bytes = readFileSync(path);
     const hash12 = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
-    return { kind, caption: text, bytes, hash12, name: basename(path) };
+    return { kind, caption: text, bytes, hash12, name: basename(path).replace(/^[0-9a-f]{12}-(?=.)/, "") };
   });
 }
 
