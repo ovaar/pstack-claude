@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1015" height="508" viewBox="0 0 1015 508" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<rect width="1015" height="508" rx="8" fill="#1e1e1e"/>
+<rect width="1015" height="36" rx="8" fill="#333333"/>
+<rect y="28" width="1015" height="8" fill="#333333"/>
+<circle cx="20" cy="18" r="6" fill="#ff5f56"/>
+<circle cx="40" cy="18" r="6" fill="#ffbd2e"/>
+<circle cx="60" cy="18" r="6" fill="#27c93f"/>
+<text x="507.5" y="23" text-anchor="middle" fill="#9a9a9a" xml:space="preserve">lessons context and stop hooks</text>
+<g fill="#d4d4d4">
+<text x="16" y="66" xml:space="preserve">$ lessons.mjs context    # empty store</text>
+<text x="16" y="86" xml:space="preserve">(exit 0, no output)</text>
+<text x="16" y="106" xml:space="preserve">$ lessons.mjs add --key demo-step-wrong ...</text>
+<text x="16" y="126" xml:space="preserve">$ session-start.sh claude | tail -3</text>
+<text x="16" y="146" xml:space="preserve">&lt;/EXTREMELY_IMPORTANT&gt;</text>
+<text x="16" y="166" xml:space="preserve">Known defects in pstack itself, recorded as pstack lessons. Work around each one:</text>
+<text x="16" y="186" xml:space="preserve">- demo-step-wrong (skills/poteto-mode/playbooks/feature.md): a step names a missing script</text>
+<text x="16" y="206" xml:space="preserve">$ Stop hook, session ran lessons.mjs add and nothing after</text>
+<text x="16" y="226" xml:space="preserve">decision: block</text>
+<text x="16" y="246" xml:space="preserve">reason: This session recorded a pstack lesson and has not started its fix. Before the final reply, follow </text>
+<text x="16" y="266" xml:space="preserve">&lt;plugin&gt;/skills/poteto-mode/playbooks/self-improve.md, starting with `node </text>
+<text x="16" y="286" xml:space="preserve">&lt;plugin&gt;/skills/poteto-mode/scripts/lessons.mjs source`. It works in pstack&#39;s own checkout, never in your project. A </text>
+<text x="16" y="306" xml:space="preserve">subagent reports the lesson to its parent instead.</text>
+<text x="16" y="326" xml:space="preserve">$ Stop hook, after lessons.mjs source</text>
+<text x="16" y="346" xml:space="preserve">(exit 0, no output)</text>
+<text x="16" y="366" xml:space="preserve">$ Stop hook, stop_hook_active true</text>
+<text x="16" y="386" xml:space="preserve">(exit 0, no output)</text>
+<text x="16" y="406" xml:space="preserve">$ bun test tests/lessons.test.mjs tests/session-hook.test.mjs</text>
+<text x="16" y="426" xml:space="preserve"> 603 pass</text>
+<text x="16" y="446" xml:space="preserve"> 0 fail</text>
+<text x="16" y="466" xml:space="preserve"> 1054 expect() calls</text>
+<text x="16" y="486" xml:space="preserve">Ran 603 tests across 2 files. [76.45s]</text>
+</g>
+</svg>
