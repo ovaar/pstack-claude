@@ -2,7 +2,7 @@
 // Puts a picture of a change working into a pull request's body.
 //
 //   proof.mjs term --in <transcript file> --out <file.svg> [--title <text>]
-//   proof.mjs attach --pr <https PR url> [--task <task>] --media <path> --caption <text> [--media <path> --caption <text>]...
+//   proof.mjs attach --pr <https PR url> [--task <task>] [--dir <folder>] --media <path> --caption <text> [--media <path> --caption <text>]...
 //   proof.mjs prune --repo <owner/repo> --task <task>
 //
 // `term` draws a saved terminal transcript as an SVG terminal window. It runs
@@ -11,7 +11,8 @@
 // `attach` publishes each medium to the orphan branch `pr-assets/<task>` of the
 // PR's head repository, at `<hash12>-<basename>`, then rewrites the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
 // body with `blob/...?raw=true` links. `--task` defaults to the PR's head branch;
-// every PR of one task passes the same task and shares one branch. The branch is built with git plumbing, so the checkout's working tree,
+// every PR of one task passes the same task and shares one branch. `--dir <folder>` puts the files under that folder of the branch
+// (`<folder>/<hash12>-<basename>`) for a repository whose convention names one; without it they sit at the branch root. The branch is built with git plumbing, so the checkout's working tree,
 // index and HEAD are never touched. Files are only ever added, and a push that
 // loses a race is rebuilt on the new tip, three tries at most.
 //
@@ -35,12 +36,12 @@ import { fileURLToPath } from "node:url";
 
 const USAGE = `usage:
   proof.mjs term --in <transcript file> --out <file.svg> [--title <text>]
-  proof.mjs attach --pr <https PR url> [--task <task>] --media <path> --caption <text> [--media <path> --caption <text>]...
+  proof.mjs attach --pr <https PR url> [--task <task>] [--dir <folder>] --media <path> --caption <text> [--media <path> --caption <text>]...
   proof.mjs prune --repo <owner/repo> --task <task>`;
 
 const FLAGS = {
   term: { value: ["in", "out", "title"], required: ["in", "out"] },
-  attach: { value: ["pr", "task", "media", "caption"], repeat: ["media", "caption"], required: ["pr"] },
+  attach: { value: ["pr", "task", "dir", "media", "caption"], repeat: ["media", "caption"], required: ["pr"] },
   prune: { value: ["repo", "task"], required: ["repo", "task"] },
 };
 
@@ -156,10 +157,10 @@ export function validTask(task) {
   return task.split("/").every((segment) => TASK_SEGMENT.test(segment) && !segment.includes("..") && !segment.endsWith(".lock") && !segment.endsWith("."));
 }
 
-export const proofPath = ({ hash12, name }) => `${hash12}-${name}`;
+export const proofPath = ({ dir, hash12, name }) => (dir ? `${dir}/${hash12}-${name}` : `${hash12}-${name}`);
 
-export const proofUrl = ({ owner, repo, task, hash12, name }) =>
-  `https://github.com/${owner}/${repo}/blob/${proofBranch(task)}/${encodePath(proofPath({ hash12, name }))}?raw=true`;
+export const proofUrl = ({ owner, repo, task, dir, hash12, name }) =>
+  `https://github.com/${owner}/${repo}/blob/${proofBranch(task)}/${encodePath(proofPath({ dir, hash12, name }))}?raw=true`;
 
 const escapeCaption = (caption) => caption.replace(/[\\[\]]/g, "\\$&");
 
@@ -230,6 +231,11 @@ export function parseMedia({ media, caption }) {
 export function parseTask(task) {
   if (!validTask(task)) usageFail(`not a safe task name (letters, digits, . _ - and / between segments): ${task}`);
   return task;
+}
+
+export function parseDir(dir) {
+  if (!validTask(dir)) usageFail(`not a safe folder name (letters, digits, . _ - and / between segments): ${dir}`);
+  return dir;
 }
 
 export function parseRepo(repo) {
@@ -343,6 +349,7 @@ async function attach(flags) {
   const pr = parsePr(flags.pr);
   const media = parseMedia(flags);
   if (flags.task !== undefined) parseTask(flags.task);
+  if (flags.dir !== undefined) parseDir(flags.dir);
   if (tolerate(() => run("git", ["rev-parse", "--git-dir"])) === null) runFail("run attach inside a git checkout");
 
   const view = tolerate(() => JSON.parse(run("gh", ["pr", "view", flags.pr, "--json", "headRefName,headRepository,headRepositoryOwner,body"])));
@@ -352,8 +359,8 @@ async function attach(flags) {
   const task = flags.task ?? view.headRefName;
   if (!validTask(task)) runFail(`the head branch ${task} is not a safe task name, pass --task`);
   const branch = proofBranch(task);
-  const files = media.map((m) => ({ ...m, path: proofPath(m) }));
-  const entries = media.map((m) => ({ kind: m.kind, caption: m.caption, url: proofUrl({ ...head, task, hash12: m.hash12, name: m.name }) }));
+  const files = media.map((m) => ({ ...m, path: proofPath({ dir: flags.dir, ...m }) }));
+  const entries = media.map((m) => ({ kind: m.kind, caption: m.caption, url: proofUrl({ ...head, task, dir: flags.dir, hash12: m.hash12, name: m.name }) }));
 
   try {
     publish(`https://github.com/${head.owner}/${head.repo}.git`, branch, files);
