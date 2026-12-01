@@ -35,8 +35,19 @@ export interface CliOptions {
   readonly pretty: boolean;
   readonly polling: T.PollingOptions;
 }
+const SECONDS_PER_UNIT: Record<string, number> = {
+  "": 1,
+  s: 1,
+  m: 60,
+  h: 3_600,
+};
+// A duration in seconds: plain (`1500`) or with a unit (`90s`, `25m`, `1.5h`).
+function durationSeconds(value: string): number {
+  const match = /^(\d+(?:\.\d+)?)([smh]?)$/.exec(value.trim());
+  return match ? Number(match[1]) * SECONDS_PER_UNIT[match[2]] : Number.NaN;
+}
 function positiveNumber(value: string): number {
-  const parsed = Number(value);
+  const parsed = durationSeconds(value);
   if (!Number.isFinite(parsed) || parsed <= 0)
     throw new InvalidArgumentError("must be greater than zero");
   return parsed;
@@ -51,7 +62,7 @@ function sleepSeconds(value: string): number {
   return parsed;
 }
 function nonNegativeNumber(value: string): number {
-  const parsed = Number(value);
+  const parsed = durationSeconds(value);
   if (!Number.isFinite(parsed) || parsed < 0)
     throw new InvalidArgumentError("must be zero or greater");
   return parsed;
@@ -140,20 +151,20 @@ export function parseArgs(
       stackPrList
     )
     .option(
-      "--interval <seconds>",
+      "--interval <duration>",
       `poll interval; a PR with no checks takes ${NO_CHECKS_CONFIRM_SECONDS} seconds to confirm whatever this is`,
       sleepSeconds,
       60
     )
     .option(
-      "--sweep-interval <seconds>",
+      "--sweep-interval <duration>",
       "whole-stack sweep interval",
       positiveNumber,
       300
     )
     .option(
-      "--timeout <seconds>",
-      "deadline; 0 disables it",
+      "--timeout <duration>",
+      "deadline in seconds, or with a unit (90s, 25m, 1h); 0 disables it",
       nonNegativeNumber,
       0
     )
