@@ -9,6 +9,7 @@ import {
   parseFastCheck,
   parsePullRequest,
   parseReviewThreadPage,
+  parseReviews,
   PR_FACTS_QUERY,
   resolveChecks,
   resolveContext,
@@ -1115,5 +1116,31 @@ describe("context and stack discovery", () => {
         context
       )
     ).toEqual([context]);
+  });
+});
+
+describe("parseReviews", () => {
+  it("keeps submitted reviews with their commit and drops pending, dismissed and ghost ones", () => {
+    const node = (state: string, login: string | null, oid: string | null) => ({
+      state,
+      author: login === null ? null : { login },
+      commit: oid === null ? null : { oid },
+    });
+    expect(
+      parseReviews({
+        reviews: {
+          nodes: [
+            node("COMMENTED", "review-bot", "a1"),
+            node("PENDING", "alice", "a1"),
+            node("DISMISSED", "bob", "a1"),
+            node("APPROVED", null, "a1"),
+            node("APPROVED", "carol", null),
+          ],
+        },
+      })
+    ).toEqual([
+      { login: "review-bot", commitId: "a1" },
+      { login: "carol", commitId: null },
+    ]);
   });
 });

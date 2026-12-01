@@ -33,6 +33,19 @@ export const PR_FACTS_QUERY = `query PullRequestFacts($owner: String!, $repo: St
     }
   }
 }`;
+export const PR_REVIEWS_QUERY = `query PrReviews($owner: String!, $repo: String!, $pr: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $pr) {
+      reviews(last: 100) {
+        nodes {
+          state
+          author { login }
+          commit { oid }
+        }
+      }
+    }
+  }
+}`;
 export const PR_CHECK_ROLLUP_QUERY =
   "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    detailsUrl\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
 
@@ -432,6 +445,28 @@ function passKey(comment: T.ReviewComment | null): string | null {
   }
   return null;
 }
+export function parseReviews(
+  pullRequest: Record<string, unknown>
+): readonly T.ReviewOnCommit[] {
+  const nodes = list(at(pullRequest, ["reviews", "nodes"]), "reviews.nodes");
+  const reviews: T.ReviewOnCommit[] = [];
+  nodes.forEach((value, index) => {
+    const review = record(value, `reviews[${index}]`);
+    const state = string(review.state, `reviews[${index}].state`);
+    if (state === "PENDING" || state === "DISMISSED") return;
+    if (review.author === null) return;
+    const commit =
+      review.commit === null ? null : record(review.commit, "review.commit");
+    reviews.push({
+      login: string(
+        record(review.author, `reviews[${index}].author`).login,
+        `reviews[${index}].author.login`
+      ),
+      commitId: commit === null ? null : string(commit.oid, "review.commit.oid"),
+    });
+  });
+  return reviews;
+}
 export function parseReviewThreadPage(value: unknown): T.ReviewThreadPage {
   const reviewThreads = record(
     at(value, ["data", "repository", "pullRequest", "reviewThreads"]),
@@ -589,6 +624,9 @@ export class GhGitHubReader implements T.GitHubReader {
       await this.graphql(PR_FACTS_QUERY, context),
       context
     );
+  }
+  async reviewsOnPr(context: T.PrContext): Promise<readonly T.ReviewOnCommit[]> {
+    return parseReviews(await this.graphql(PR_REVIEWS_QUERY, context));
   }
   async openPullRequests(
     repository: T.Repository

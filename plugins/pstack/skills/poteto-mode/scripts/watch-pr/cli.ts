@@ -15,6 +15,7 @@ import {
 import { CloudSessionReader, FallbackGitHubReader } from "./cloud-reader.ts";
 import {
   NO_CHECKS_CONFIRM_SECONDS,
+  reviewerKey,
   runQueued,
   deadlineVerdict,
   runSimple,
@@ -98,6 +99,16 @@ function appSlugs(
     );
   return [...(previous ?? []), value];
 }
+function reviewerLogins(
+  value: string,
+  previous: readonly string[] | undefined
+): readonly string[] {
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\[bot\])?$/i.test(value))
+    throw new InvalidArgumentError(
+      "must be a GitHub login, such as review-bot or review-bot[bot]"
+    );
+  return [...(previous ?? []), reviewerKey(value)];
+}
 function commitSha(value: string): string {
   if (!/^[0-9a-f]{7,40}$/i.test(value))
     throw new InvalidArgumentError(
@@ -119,6 +130,7 @@ interface RawOptions {
   readonly statusOnly: boolean;
   readonly allowDraft: boolean;
   readonly expectApp?: readonly string[];
+  readonly expectReview?: readonly string[];
   readonly head?: string;
   readonly pretty: boolean;
 }
@@ -186,6 +198,11 @@ export function parseArgs(
       appSlugs
     )
     .option(
+      "--expect-review <login>",
+      "a reviewer, such as a review bot, whose latest review must be on the head commit; the watch waits until it is, and a reviewer that never reviews waits until --timeout, which is off by default; either bot spelling (name or name[bot]) works (repeatable)",
+      reviewerLogins
+    )
+    .option(
       "--head <sha>",
       "the commit just pushed to the PR's branch; reads retry until GitHub first reports it",
       commitSha
@@ -214,6 +231,7 @@ export function parseArgs(
       maxQueryErrors: raw.maxQueryErrors,
       allowDraft: raw.allowDraft,
       expectedApps: raw.expectApp,
+      expectedReviewers: raw.expectReview,
       expectedHead: raw.head,
     },
   };

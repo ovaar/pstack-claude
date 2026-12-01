@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - watch-pr --expect-review
+
+`watch-pr` can now wait on a review bot. A bot that reports as a pull request review, not as a check, left Babysit with no sanctioned wait for the review gate: the worker rules forbid `sleep`, loops and watchers, and event subscriptions are not always enabled. `watch-pr --expect-review <login>` (repeatable, `name` or `name[bot]`) keeps the watch going until that login's latest review is on the head commit. Until then it reports `WAITING` with reason `awaiting-review`, and `TIMEOUT` with the same reason when `--timeout` runs out. The Babysit playbook names the flag.
+
 ## 0.9.162 - Antigravity's hook on Windows and subagents on built-in self and research, Pi agents in T3 Code and Orca worktrees
 
 Antigravity's SessionStart hook can now launch on Windows with the default Git for Windows PATH. It uses Git's bundled `sh` to run the same routing hook that runs on Unix ([#560](https://github.com/michael-denyer/pstack-claude/issues/560)). Thanks to @ktwu1997 ([#594](https://github.com/michael-denyer/pstack-claude/pull/594)), and to @ChantapatFSTX for the report.
