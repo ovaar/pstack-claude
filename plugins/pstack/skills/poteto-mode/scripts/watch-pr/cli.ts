@@ -35,7 +35,12 @@ export interface CliOptions {
   readonly pretty: boolean;
   readonly polling: T.PollingOptions;
 }
-const SECONDS_PER_UNIT: Record<string, number> = { "": 1, s: 1, m: 60, h: 3_600 };
+const SECONDS_PER_UNIT: Record<string, number> = {
+  "": 1,
+  s: 1,
+  m: 60,
+  h: 3_600,
+};
 // A duration in seconds: plain (`1500`) or with a unit (`90s`, `25m`, `1.5h`).
 function durationSeconds(value: string): number {
   const match = /^(\d+(?:\.\d+)?)([smh]?)$/.exec(value.trim());
