@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="721" height="488" viewBox="0 0 721 488" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<rect width="721" height="488" rx="8" fill="#1e1e1e"/>
+<rect width="721" height="36" rx="8" fill="#333333"/>
+<rect y="28" width="721" height="8" fill="#333333"/>
+<circle cx="20" cy="18" r="6" fill="#ff5f56"/>
+<circle cx="40" cy="18" r="6" fill="#ffbd2e"/>
+<circle cx="60" cy="18" r="6" fill="#27c93f"/>
+<text x="360.5" y="23" text-anchor="middle" fill="#9a9a9a" xml:space="preserve">terminal</text>
+<g fill="#d4d4d4">
+<text x="16" y="66" xml:space="preserve">$ # trunk</text>
+<text x="16" y="86" xml:space="preserve">$ watch-pr --owner ovaar --repo pstack-claude --pr 31 --timeout 25m --status-only </text>
+<text x="16" y="106" xml:space="preserve">--pretty</text>
+<text x="16" y="126" xml:space="preserve">error: option &#39;--timeout &lt;seconds&gt;&#39; argument &#39;25m&#39; is invalid. must be zero or </text>
+<text x="16" y="146" xml:space="preserve">greater</text>
+<text x="16" y="166" xml:space="preserve">exit 64</text>
+<text x="16" y="186" xml:space="preserve"></text>
+<text x="16" y="206" xml:space="preserve">$ # this branch</text>
+<text x="16" y="226" xml:space="preserve">$ watch-pr --owner ovaar --repo pstack-claude --pr 31 --timeout 25m --status-only </text>
+<text x="16" y="246" xml:space="preserve">--pretty</text>
+<text x="16" y="266" xml:space="preserve">| PR | CI | Review | Merge |</text>
+<text x="16" y="286" xml:space="preserve">| --- | --- | --- | --- |</text>
+<text x="16" y="306" xml:space="preserve">| [#31](https://github.com/ovaar/pstack-claude/pull/31) | — | — | ✅ merged |</text>
+<text x="16" y="326" xml:space="preserve">exit 0</text>
+<text x="16" y="346" xml:space="preserve"></text>
+<text x="16" y="366" xml:space="preserve">$ watch-pr --help | grep duration</text>
+<text x="16" y="386" xml:space="preserve">  --interval &lt;duration&gt;        poll interval; a PR with no checks takes 60</text>
+<text x="16" y="406" xml:space="preserve">                               seconds to confirm whatever this is (default: 60)</text>
+<text x="16" y="426" xml:space="preserve">  --sweep-interval &lt;duration&gt;  whole-stack sweep interval (default: 300)</text>
+<text x="16" y="446" xml:space="preserve">  --timeout &lt;duration&gt;         deadline in seconds, or with a unit (90s, 25m,</text>
+<text x="16" y="466" xml:space="preserve">                               1h); 0 disables it (default: 0)</text>
+</g>
+</svg>
