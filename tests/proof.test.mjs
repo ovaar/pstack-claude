@@ -61,8 +61,12 @@ beforeAll(() => {
       if (forcedStatus) return new Response("", { status: forcedStatus });
       const match = /^\/octo\/repo\/blob\/(pr-assets\/.*)$/.exec(new URL(request.url).pathname);
       if (!match || !remoteDir) return new Response("", { status: 404 });
-      const shown = spawnSync("git", ["--git-dir", remoteDir, "show", (() => { const rest = decodeURIComponent(match[1]); const cut = rest.lastIndexOf("/"); return `${rest.slice(0, cut)}:${rest.slice(cut + 1)}`; })()]);
-      return shown.status === 0 ? new Response(shown.stdout) : new Response("", { status: 404 });
+      const rest = decodeURIComponent(match[1]);
+      for (let cut = rest.lastIndexOf("/"); cut > 0; cut = rest.lastIndexOf("/", cut - 1)) {
+        const shown = spawnSync("git", ["--git-dir", remoteDir, "show", `${rest.slice(0, cut)}:${rest.slice(cut + 1)}`]);
+        if (shown.status === 0) return new Response(shown.stdout);
+      }
+      return new Response("", { status: 404 });
     },
   });
   webBase = `http://127.0.0.1:${server.port}`;
@@ -258,6 +262,25 @@ describe("attach", () => {
     expect(branchFiles("pr-assets/EL-4536").sort()).toEqual([path, `${hash12(ctx.files.svg)}-term.svg`].sort());
   });
 
+  test("--dir puts the files under that folder of the branch and in the URL, and the default stays the branch root", async () => {
+    const result = await proof([...attachArgs([ctx.files.png, "Shot"]), "--task", "EL-9", "--dir", "EL-9/media"]);
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    const path = `EL-9/media/${hash12(ctx.files.png)}-shot.png`;
+    expect(branchFiles("pr-assets/EL-9")).toEqual([path]);
+    expect(fileOnBranch(path, "pr-assets/EL-9").equals(readFileSync(ctx.files.png))).toBe(true);
+    expect(result.out).toBe(`200  https://github.com/octo/repo/blob/pr-assets/EL-9/${path}?raw=true`);
+    expect(recordedBody()).toContain(`![Shot](https://github.com/octo/repo/blob/pr-assets/EL-9/${path}?raw=true)`);
+
+    const again = await proof([...attachArgs([ctx.files.png, "Shot"]), "--task", "EL-9", "--dir", "EL-9/media"]);
+    expect(again.code).toBe(0);
+    expect(bare("rev-list", "--count", "pr-assets/EL-9")).toBe("1");
+
+    const root = await proof([...attachArgs([ctx.files.svg, "Term"]), "--task", "EL-9"]);
+    expect(root.code).toBe(0);
+    expect(branchFiles("pr-assets/EL-9")).toContain(`${hash12(ctx.files.svg)}-term.svg`);
+  });
+
   test("a file name with a space is encoded in the URL and stored as it is", async () => {
     const result = await proof(attachArgs([ctx.files.spaced, "Spaced"]));
     expect(result.code).toBe(0);
@@ -360,6 +383,8 @@ describe("usage errors", () => {
     "a bad PR URL": [() => ["attach", "--pr", "https://github.com/octo/repo/issues/7", "--media", ctx.files.png, "--caption", "c"], "issues/7"],
     "an unknown flag": [() => [...attachArgs([ctx.files.png, "c"]), "--bogus", "x"], "--bogus"],
     "a file over 10 MB": [() => attachArgs([big(), "Caption"]), "big.png"],
+    "a dir with ..": [() => [...attachArgs([ctx.files.png, "c"]), "--dir", "a/../b"], "a/../b"],
+    "a dir with a leading slash": [() => [...attachArgs([ctx.files.png, "c"]), "--dir", "/abs"], "/abs"],
     "a task with ..": [() => [...attachArgs([ctx.files.png, "c"]), "--task", "a/../b"], "a/../b"],
     "a task with a space": [() => [...attachArgs([ctx.files.png, "c"]), "--task", "my task"], "my task"],
     "a task ending in .lock": [() => [...attachArgs([ctx.files.png, "c"]), "--task", "x.lock"], "x.lock"],
@@ -434,6 +459,18 @@ describe("prune", () => {
     expect(result.err).toContain("#8");
     expect(result.err).not.toContain("#5");
     expect(tipOf("pr-assets/EL-9")).not.toBe("");
+  });
+
+  test("a --dir file's link keeps the branch while an open PR holds it, and the branch goes once none does", async () => {
+    expect((await proof([...attachArgs([ctx.files.png, "Shot"]), "--task", "EL-9", "--dir", "EL-9"])).code).toBe(0);
+    open({ number: 3, body: recordedBody() });
+    const kept = await prune();
+    expect(kept.code).toBe(1);
+    expect(kept.err).toContain("#3");
+    expect(tipOf("pr-assets/EL-9")).not.toBe("");
+    open();
+    expect((await prune()).code).toBe(0);
+    expect(tipOf("pr-assets/EL-9")).toBe("");
   });
 
   test("an absent branch exits 0, so a second run is harmless", async () => {
