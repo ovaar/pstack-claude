@@ -85,12 +85,25 @@ describe("parseArgs", () => {
     expect(parsed.pretty).toBe(true);
   });
 
+  it("reads a duration with an s, m or h unit as seconds", () => {
+    const parsed = parseArgs(
+      ["--interval", "90s", "--sweep-interval", "5m", "--timeout", "1.5h"],
+      silentIo
+    );
+    expect(parsed.polling.interval).toBe(90);
+    expect(parsed.polling.sweepInterval).toBe(300);
+    expect(parsed.polling.timeout).toBe(5_400);
+  });
+
   it("rejects every invalid mode and numeric shape as usage", async () => {
     const invalid = [
       ["--unknown"],
       ["--interval", "0"],
       ["--sweep-interval", "-1"],
       ["--timeout", "-1"],
+      ["--timeout", "25 minutes"],
+      ["--timeout", "m"],
+      ["--interval", "0m"],
       ["--max-query-errors", "1.5"],
       ["--stack", "--queued-stack"],
       ["--stack-prs", "1,2"],
@@ -213,7 +226,7 @@ describe("main", () => {
     expect(await main(["--interval", "0"], harness.runtime)).toBe(64);
     expect(harness.stdout).toEqual([]);
     expect(harness.stderr.join("")).toContain(
-      "option '--interval <seconds>' argument '0' is invalid"
+      "option '--interval <duration>' argument '0' is invalid"
     );
   });
 
@@ -222,7 +235,7 @@ describe("main", () => {
     expect(await main(["--interval", "2147484"], harness.runtime)).toBe(64);
     expect(harness.stdout).toEqual([]);
     expect(harness.stderr.join("")).toContain(
-      "option '--interval <seconds>' argument '2147484' is invalid. must be at most 2147483.647"
+      "option '--interval <duration>' argument '2147484' is invalid. must be at most 2147483.647"
     );
     expect(
       parseArgs(["--interval", "2147483.647"], silentIo).polling.interval
