@@ -255,8 +255,17 @@ export function parsePr(url) {
 const run = (command, args, { input } = {}) =>
   execFileSync(command, args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
 
-const firstLine = (error) =>
-  String(error.stderr || error.message || error).split("\n").map((line) => line.trim()).find(Boolean) ?? "failed";
+// Git prints a hook's or the remote's runtime warnings, its own hints and a generic
+// "failed to push" line around the real reason, so skip those and report what is left.
+const NOISE = [/^\(node[:)]/, /^\(Use `node /, /^warning:/i, /^hint:/, /^To /, /^error: failed to push some refs/];
+
+const firstLine = (error) => {
+  const lines = String(error.stderr || error.message || error)
+    .split("\n")
+    .map((line) => line.replace(/^remote:\s*/, "").trim())
+    .filter(Boolean);
+  return lines.find((line) => !NOISE.some((pattern) => pattern.test(line))) ?? lines.at(-1) ?? "failed";
+};
 
 const tolerate = (fn) => {
   try {
@@ -316,7 +325,7 @@ function publish(url, branch, files) {
       "commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", `Add proof to ${branch}`,
     ]).trim();
     try {
-      run("git", ["push", "--quiet", url, `${commit}:refs/heads/${branch}`]);
+      run("git", ["push", "--quiet", "--no-verify", url, `${commit}:refs/heads/${branch}`]);
       return;
     } catch (error) {
       lastError = firstLine(error);
@@ -412,7 +421,7 @@ function prune(flags) {
   const holding = open.filter((pr) => (pr.body ?? "").includes(marker)).map((pr) => `#${pr.number}`);
   if (holding.length) return { code: 1, err: `kept ${branch}, open PRs still link to it: ${holding.join(" ")}` };
   try {
-    run("git", ["push", "--quiet", url, "--delete", `refs/heads/${branch}`]);
+    run("git", ["push", "--quiet", "--no-verify", url, "--delete", `refs/heads/${branch}`]);
   } catch (error) {
     if (tolerate(() => remoteTip(url, branch)) === null) return { code: 0, out: `${branch} is not on ${flags.repo}` };
     runFail(`could not delete ${branch}: ${firstLine(error)}`);

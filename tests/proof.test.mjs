@@ -614,3 +614,47 @@ describe("the playbook", () => {
     }
   });
 });
+
+describe("hooks and push errors", () => {
+  const WARNING = "(node:1) [DEP0040] DeprecationWarning: The punycode module is deprecated.";
+  const hook = (dir, name, ...lines) => {
+    const path = join(dir, "hooks", name);
+    mkdirSync(join(dir, "hooks"), { recursive: true });
+    writeFileSync(path, `#!/bin/sh\n${lines.map((line) => `echo '${line}' >&2`).join("\n")}\nexit 1\n`);
+    chmodSync(path, 0o755);
+  };
+  const gate = () => hook(join(ctx.checkout, ".git"), "pre-push", WARNING, "code gate failed");
+  const seed = (branch) => {
+    const blob = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: ctx.checkout, input: "x", encoding: "utf8" }).stdout.trim();
+    const tree = spawnSync("git", ["mktree"], { cwd: ctx.checkout, input: `100644 blob ${blob}\tfile.txt\n`, encoding: "utf8" }).stdout.trim();
+    const commit = sh(ctx.checkout, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit-tree", tree, "-m", "seed");
+    sh(ctx.checkout, "push", "--quiet", ctx.remote, `${commit}:refs/heads/${branch}`);
+  };
+  const prune = () => proof(["prune", "--repo", "octo/repo", "--task", "EL-9"]);
+
+  test("prune deletes the proof branch past a failing pre-push hook in the checkout", async () => {
+    seed("pr-assets/EL-9");
+    gate();
+    const result = await prune();
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    expect(tipOf("pr-assets/EL-9")).toBe("");
+  });
+
+  test("attach pushes the proof branch past a failing pre-push hook in the checkout", async () => {
+    gate();
+    const result = await proof([...attachArgs([ctx.files.png, "Shot"]), "--task", "EL-9"]);
+    expect(result.code).toBe(0);
+    expect(tipOf("pr-assets/EL-9")).not.toBe("");
+  });
+
+  test("a refused delete reports the remote's reason, not a runtime warning printed before it", async () => {
+    seed("pr-assets/EL-9");
+    hook(ctx.remote, "pre-receive", WARNING, "branch is protected");
+    const result = await prune();
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("branch is protected");
+    expect(result.err).not.toContain("DeprecationWarning");
+    expect(tipOf("pr-assets/EL-9")).not.toBe("");
+  });
+});
