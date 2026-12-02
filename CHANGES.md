@@ -6,6 +6,8 @@ This file is the release changelog, with one `## <version> - <title>` entry per 
 
 `watch-pr` can now wait on a review bot. A bot that reports as a pull request review, not as a check, left Babysit with no sanctioned wait for the review gate: the worker rules forbid `sleep`, loops and watchers, and event subscriptions are not always enabled. `watch-pr --expect-review <login>` (repeatable, `name` or `name[bot]`) keeps the watch going until that login's latest review is on the head commit. Until then it reports `WAITING` with reason `awaiting-review`, and `TIMEOUT` with the same reason when `--timeout` runs out. The Babysit playbook names the flag.
 
+`worker.md` now names that one bounded `watch-pr` run, started in the background and reported once, as the only sanctioned wait, and says what a worker does when its runtime refuses it: report `awaiting review` with the head SHA and stop. A test keeps the playbooks' wait instructions inside what `worker.md` permits.
+
 ## 0.9.163 - Pi agents in Orca reuse a lost worktree, and T3 Code agents say when no checkout came back
 
 On Pi with `pi agent host: orca`, the next run of a worktree agent whose `worktree create` gave up, or whose launching pi exited while it ran, now opens its tab in the workspace Orca made anyway. The extension first asks Orca with `worktree show` for the workspace by the name it gives it, `agent-<id>`, and runs `worktree create` only when Orca reports none. That run used to make a second workspace, with a numeric suffix, and leave the first unrecorded. Thanks to @xinlihhh ([#598](https://github.com/michael-denyer/pstack-claude/pull/598)).
