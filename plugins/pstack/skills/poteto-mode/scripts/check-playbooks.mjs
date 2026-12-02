@@ -5,10 +5,10 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const BUNDLED = resolve(dirname(fileURLToPath(import.meta.url)), "../playbooks");
-const CHANGE = /^ {0,3}(?:[-*]|\d+\.)\s+\*\*(?:After|Before|Replace|In)\*\*\s+"([^"]+)"/;
+export const BUNDLED = resolve(dirname(fileURLToPath(import.meta.url)), "../playbooks");
+export const CHANGE = /^ {0,3}(?:[-*]|\d+\.)\s+\*\*(?:After|Before|Replace|In)\*\*\s+"([^"]+)"/;
 const CHANGE_VERB = /^ {0,3}(?:[-*]|\d+\.)\s+\*\*(?:After|Before|Replace|In)\*\*/;
-const flat = (text) => text.replace(/\s+/g, " ");
+export const flat = (text) => text.replace(/\s+/g, " ");
 // A frontmatter value as YAML reads a one-line scalar: trimmed, one pair of matching quotes removed.
 const yamlScalar = (value) => value.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
 
@@ -28,7 +28,7 @@ function fieldValue(line) {
   return line.trim();
 }
 
-function baseNames(front) {
+export function baseNames(front) {
   const field = /^extends:[ \t]*(.*)$/m.exec(front);
   if (!field) return [];
   const value = fieldValue(field[1]);
@@ -44,7 +44,7 @@ function baseNames(front) {
 }
 
 // Fenced examples can contain both list items and shorter, fence-looking lines.
-function* proseLines(body) {
+export function* proseLines(body) {
   let fence;
   for (const line of body.split("\n")) {
     const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
@@ -57,7 +57,7 @@ function* proseLines(body) {
   }
 }
 
-function bundledSteps(body) {
+export function bundledSteps(body) {
   const steps = [];
   let current;
   let afterBlank = true;
@@ -97,16 +97,20 @@ function proseBlocks(body) {
   return blocks.map((lines) => flat(lines.join(" ")));
 }
 
+export function readPlaybook(file) {
+  const text = readFileSync(file, "utf8").replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
+  // YAML allows trailing blanks on a delimiter and a closing one at the end of the file.
+  const header = text.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
+  return { front: header?.[1] ?? "", body: text.slice(header?.[0].length ?? 0) };
+}
+
 export function checkPlaybooks(root, bundled = BUNDLED) {
   const dir = join(root, ".agents/playbooks");
   if (!existsSync(dir)) return [];
   const problems = [];
   for (const name of readdirSync(dir).filter((file) => file.endsWith(".md")).sort()) {
     const path = `.agents/playbooks/${name}`;
-    const text = readFileSync(join(dir, name), "utf8").replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
-    // YAML allows trailing blanks on a delimiter and a closing one at the end of the file.
-    const header = text.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
-    const front = header?.[1] ?? "";
+    const { front, body } = readPlaybook(join(dir, name));
     const when = fieldValue(/^when:[ \t]*(.*)$/m.exec(front)?.[1] ?? "");
     if (!yamlScalar(when)) problems.push(`${path}: its frontmatter needs a "when:" line`);
     const bases = baseNames(front)
@@ -118,7 +122,7 @@ export function checkPlaybooks(root, bundled = BUNDLED) {
     for (const base of bases) {
       if (base.steps === null) problems.push(`${path}: extends \`${base.stem}\`, which this pstack has no playbook for`);
     }
-    for (const line of proseLines(text.slice(header?.[0].length ?? 0))) {
+    for (const line of proseLines(body)) {
       if (CHANGE_VERB.test(line) && !CHANGE.test(line)) {
         problems.push(`${path}: a change has no straight-quoted step text to anchor on: ${line.trim().slice(0, 80)}`);
       }
