@@ -562,24 +562,30 @@ describe("a PR with no checks configured", () => {
     });
   });
 
-  it("stops at the merge gate only once a blocked PR has shown no checks for 60 seconds", async () => {
-    const clock = ticking();
-    const emitted: ProgressVerdict[] = [];
-    const verdict = await run(
-      fakeReader({
-        ...noChecks,
-        facts: { mergeStateStatus: "BLOCKED", reviewDecision: null },
-      }),
-      clock,
-      emitted
-    );
-    expect(kinds(emitted)).toEqual(sixPolls("WAITING:checks-unreported"));
-    expect(clock.now()).toBe(60);
-    expect(verdict).toMatchObject({
-      kind: "BLOCKER",
-      exitCode: 6,
-      blocker: { kind: "merge-gate", reason: "merge-blocked" },
-    });
+  // GitHub reports BLOCKED while a required check or review has not reported
+  // yet, so a blocked PR with no checks is waiting on CI, not a repository
+  // without it.
+  it("keeps a blocked PR with no checks waiting until the deadline", async () => {
+    for (const reviewDecision of [null, "REVIEW_REQUIRED"] as const) {
+      const emitted: ProgressVerdict[] = [];
+      const verdict = await run(
+        fakeReader({
+          ...noChecks,
+          facts: { mergeStateStatus: "BLOCKED", reviewDecision },
+        }),
+        ticking(),
+        emitted,
+        300
+      );
+      expect(kinds(emitted)).toEqual(
+        Array.from({ length: 30 }, () => "WAITING:checks-unreported")
+      );
+      expect(verdict).toMatchObject({
+        kind: "TIMEOUT",
+        exitCode: 5,
+        reason: { kind: "checks-unreported" },
+      });
+    }
   });
 
   it("waits through a first sighting and honours checks that register on the next poll", async () => {
@@ -712,10 +718,6 @@ describe("a PR with no checks configured", () => {
       [
         { facts: { reviewDecision: "REVIEW_REQUIRED" } },
         { kind: "merge-gate", reason: "review-required" },
-      ],
-      [
-        { facts: { mergeStateStatus: "BLOCKED" } },
-        { kind: "merge-gate", reason: "merge-blocked" },
       ],
       [
         { facts: { isDraft: true } },
