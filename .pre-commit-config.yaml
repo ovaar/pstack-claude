@@ -17,6 +17,20 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      # Formats the staged poteto-mode scripts with the Prettier CI checks
+      # them with, and stages the result, so the commit holds what CI wants.
+      # The hook framework stashes unstaged changes first, so `git add` stages
+      # only the formatting of what was already staged. Prettier reads
+      # `.prettierrc.json` beside each file; `--ignore-path` keeps the files
+      # that directory's `.prettierignore` skips untouched.
+      - id: prettier
+        name: format staged poteto-mode scripts
+        entry: >-
+          sh -c 'bunx prettier@3.6.2 --write --ignore-unknown
+          --ignore-path plugins/pstack/skills/poteto-mode/scripts/.prettierignore
+          -- "$@" && git add -- "$@"' --
+        language: system
+        files: ^plugins/pstack/skills/poteto-mode/scripts/
       # Reruns the surface verifier on the commit being pushed and blocks on
       # anything but PASS. It runs only when the push touches a path the
       # verifier watches. PSTACK_VERIFY_GATE=off bypasses it. pre-commit and

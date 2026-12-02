@@ -93,7 +93,7 @@ bun test watch-pr
 bunx prettier@3.6.2 --check .
 ```
 
-The scripts use Prettier 3.6.2 at upstream's settings in `.prettierrc.json`, CI runs the same check, and `.prettierignore` names each file the check skips and why.
+The scripts use Prettier 3.6.2 at upstream's settings in `.prettierrc.json`, CI runs the same check, and `.prettierignore` names each file the check skips and why. After `prek install`, `.pre-commit-config.yaml` formats the staged scripts with the same Prettier before each commit and stages the result. When a staged file also has unstaged edits, prek drops the formatting and stops the commit, so stage the whole file and commit again.
 
 `ship-pr` has one check CI cannot run. `watch-pr/live-merge-safety.mjs` creates a private repository on your `gh` account, drives `ship-pr inspect` and `cancel-pending` against a stale head, a moved base, and a retargeted base, confirms GitHub refuses a merge at a stale SHA, merges the current head, and deletes the repository. The delete needs the `gh` token's `delete_repo` scope; when it fails, the script prints the command to delete the repository by hand. Run it from the same directory before a release that changes `watch-pr/`:
 
