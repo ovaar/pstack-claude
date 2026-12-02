@@ -95,6 +95,9 @@ export class FallbackGitHubReader implements T.GitHubReader {
   commitRollups(context: T.PrContext) {
     return this.read((reader) => reader.commitRollups(context));
   }
+  reviewsOnPr(context: T.PrContext) {
+    return this.read((reader) => reader.reviewsOnPr(context));
+  }
   unsettledSuites(
     context: T.PrContext,
     head: string,
@@ -601,6 +604,31 @@ export class CloudSessionReader implements T.GitHubReader {
         ];
     }
     return [{ oid: head, state: null }];
+  }
+  async reviewsOnPr(
+    context: T.PrContext
+  ): Promise<readonly T.ReviewOnCommit[]> {
+    const rows = await this.rows(
+      `${this.slug(context)}/pulls/${context.number}/reviews?per_page=100`
+    );
+    const reviews: T.ReviewOnCommit[] = [];
+    rows.forEach((value, index) => {
+      const review = record(value, `reviews[${index}]`);
+      const state = text(review.state, `reviews[${index}].state`);
+      if (review.user === null || state === "PENDING" || state === "DISMISSED")
+        return;
+      reviews.push({
+        login: text(
+          record(review.user, `reviews[${index}].user`).login,
+          `reviews[${index}].user.login`
+        ),
+        commitId:
+          review.commit_id === null || review.commit_id === undefined
+            ? null
+            : text(review.commit_id, `reviews[${index}].commit_id`),
+      });
+    });
+    return reviews;
   }
   unsettledSuites(
     context: T.PrContext,

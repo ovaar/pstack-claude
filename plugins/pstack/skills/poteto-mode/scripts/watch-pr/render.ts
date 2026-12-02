@@ -175,6 +175,8 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
         return `WAITING: frontier=#${verdict.frontier.number}; no checks have reported on the head commit yet\n`;
       if (verdict.reason.kind === "mergeability-unknown")
         return `WAITING: frontier=#${verdict.frontier.number}; GitHub has not computed mergeability yet\n`;
+      if (verdict.reason.kind === "awaiting-review")
+        return `WAITING: frontier=#${verdict.frontier.number}; no review on the head commit yet from ${verdict.reason.reviewers.join(", ")}\n`;
       return verdict.reason.kind === "pending-checks"
         ? `WAITING: frontier=#${verdict.frontier.number}; ${verdict.reason.pending.length} check${verdict.reason.pending.length === 1 ? "" : "s"} pending\n`
         : `WAITING: frontier=#${verdict.frontier.number} is blocker-free; waiting for merge queue (${verdict.reason.unmergedCount} PR${verdict.reason.unmergedCount === 1 ? "" : "s"} unmerged)\n`;
@@ -200,6 +202,8 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
         return "TIMEOUT: no checks reported on the head commit yet\n";
       if (verdict.reason.kind === "mergeability-unknown")
         return "TIMEOUT: GitHub has not computed mergeability yet\n";
+      if (verdict.reason.kind === "awaiting-review")
+        return `TIMEOUT: no review on the head commit from ${verdict.reason.reviewers.join(", ")}\n`;
       if (verdict.reason.kind === "status-unavailable")
         return "TIMEOUT: GitHub status remained unavailable\n";
       return `TIMEOUT: queued stack still has ${verdict.reason.unmergedCount} PR${verdict.reason.unmergedCount === 1 ? "" : "s"} unmerged; frontier=#${verdict.reason.frontier.number}\n`;

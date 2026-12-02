@@ -209,6 +209,8 @@ export type PrSnapshot =
       readonly threads: readonly ReviewThread[];
       readonly ci: CiState;
       readonly reviewAutomationRunning: boolean;
+      /** Logins from --expect-review with no review on the head commit yet. */
+      readonly awaitingReviewers: readonly string[];
     };
 export interface ReadyPr {
   readonly kind: "ready-pr";
@@ -310,7 +312,11 @@ export type WaitReason =
       readonly pending: NonEmpty<PendingCheck>;
     }
   | { readonly kind: "checks-unreported" }
-  | { readonly kind: "mergeability-unknown" };
+  | { readonly kind: "mergeability-unknown" }
+  | {
+      readonly kind: "awaiting-review";
+      readonly reviewers: NonEmpty<string>;
+    };
 /**
  * `frontier` names the lowest unmerged PR that is actually waiting, and
  * `reason` carries that PR's checks only. Pooling every row's pending under the
@@ -468,6 +474,11 @@ export interface ReviewThreadPage {
   readonly threads: readonly RawReviewThread[];
   readonly endCursor: string | null;
 }
+/** A submitted review with the commit it was made on, as either API reports it. */
+export interface ReviewOnCommit {
+  readonly login: string;
+  readonly commitId: string | null;
+}
 export interface GitHubReader {
   originRepo(): Promise<Repository | null>;
   currentPr(pr: PrNumber | null): Promise<PrContext>;
@@ -484,6 +495,8 @@ export interface GitHubReader {
     after: string | null
   ): Promise<ReviewThreadPage>;
   commitRollups(context: PrContext): Promise<readonly CommitRollup[]>;
+  /** Every submitted review, oldest first; pending and dismissed ones are left out. */
+  reviewsOnPr(context: PrContext): Promise<readonly ReviewOnCommit[]>;
   unsettledSuites(
     context: PrContext,
     head: string,
@@ -499,6 +512,8 @@ export interface PollingOptions {
   readonly allowDraft: boolean;
   /** App slugs from --expect-app, whose queued suite with no runs counts as pending. */
   readonly expectedApps?: readonly string[];
+  /** Logins from --expect-review, normalized; the watch waits for each one's latest review on the head. */
+  readonly expectedReviewers?: readonly string[];
   /** The commit from --head, a full or short SHA; a read that reports another head retries. */
   readonly expectedHead?: string;
 }

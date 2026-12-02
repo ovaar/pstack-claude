@@ -119,6 +119,29 @@ describe("--head", () => {
   });
 });
 
+describe("--expect-review", () => {
+  it("collects each reviewer, either bot spelling, into one key", () => {
+    expect(
+      parseArgs(
+        ["--expect-review", "Review-Bot[bot]", "--expect-review", "alice"],
+        silentIo
+      ).polling.expectedReviewers
+    ).toEqual(["review-bot", "alice"]);
+    expect(parseArgs([], silentIo).polling.expectedReviewers).toBeUndefined();
+  });
+
+  it("rejects a value that is not a GitHub login as usage", async () => {
+    for (const value of ["", "two words", "-bot", "bot_name"]) {
+      expect(
+        await main(["--expect-review", value], {
+          stdout: () => {},
+          stderr: () => {},
+        } as never)
+      ).toBe(64);
+    }
+  });
+});
+
 describe("--expect-app", () => {
   it("collects each named app into the polling options", () => {
     expect(

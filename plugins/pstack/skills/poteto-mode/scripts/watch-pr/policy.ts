@@ -158,6 +158,25 @@ const changedFacts = (
       (fact) => !(before[fact] === "UNKNOWN" && COMPUTED_ON_DEMAND.has(fact))
     )
     .map((fact) => `${fact} ${before[fact]} -> ${after[fact]}`);
+// REST spells a bot `name[bot]` and GraphQL spells it `name`.
+export const reviewerKey = (login: string): string =>
+  login.replace(/\[bot\]$/i, "").toLowerCase();
+// A login is satisfied once its latest review, of any state, sits on the head.
+async function reviewersMissingOnHead(
+  reader: T.GitHubReader,
+  context: T.PrContext,
+  head: string | null,
+  expected: readonly string[]
+): Promise<readonly string[]> {
+  if (expected.length === 0) return [];
+  const latest = new Map<string, string | null>();
+  for (const review of await reader.reviewsOnPr(context))
+    latest.set(reviewerKey(review.login), review.commitId);
+  return expected.filter((login) => {
+    const commit = latest.get(reviewerKey(login));
+    return commit === undefined || commit !== head;
+  });
+}
 export async function readSnapshot(args: {
   readonly reader: T.GitHubReader;
   readonly context: T.PrContext;
@@ -165,6 +184,7 @@ export async function readSnapshot(args: {
   readonly allowDraft: boolean;
   readonly confirmNoChecks?: NoChecksConfirmer;
   readonly expectedApps?: readonly string[];
+  readonly expectedReviewers?: readonly string[];
   readonly expectedHead?: string;
 }): Promise<T.PrSnapshot> {
   const facts = await args.reader.pullRequest(args.context);
@@ -183,9 +203,15 @@ export async function readSnapshot(args: {
       retryable: true,
       detail: `GitHub reports head ${facts.headRefOid}, not the expected head ${args.expectedHead}`,
     });
-  const [threads, checks] = await Promise.all([
+  const [threads, checks, awaitingReviewers] = await Promise.all([
     resolveReviewThreads(args.reader, args.context),
     resolveHeadChecks(args.reader, facts, args.expectedApps),
+    reviewersMissingOnHead(
+      args.reader,
+      args.context,
+      facts.headRefOid,
+      args.expectedReviewers ?? []
+    ),
   ]);
   const failed = nonEmpty(
     checks.checks.filter(
@@ -267,6 +293,7 @@ export async function readSnapshot(args: {
     facts,
     threads,
     ci,
+    awaitingReviewers,
     reviewAutomationRunning: checks.checks.some(
       (check) =>
         check.kind === "pending" &&
@@ -315,9 +342,9 @@ function waitReason(row: T.PrSnapshot): T.WaitReason | null {
   if (row.ci.kind === "ci-pending")
     return { kind: "pending-checks", pending: row.ci.pending };
   if (row.ci.kind === "ci-unreported") return { kind: "checks-unreported" };
-  return mergeabilityUnknown(row.facts)
-    ? { kind: "mergeability-unknown" }
-    : null;
+  if (mergeabilityUnknown(row.facts)) return { kind: "mergeability-unknown" };
+  const reviewers = nonEmpty(row.awaitingReviewers);
+  return reviewers === null ? null : { kind: "awaiting-review", reviewers };
 }
 const DEFERRED_WHILE_WAITING: ReadonlySet<T.MergeGateReason> = new Set([
   "draft-pr",
@@ -612,6 +639,7 @@ export async function runSimple(args: {
           allowDraft: args.options.allowDraft,
           confirmNoChecks,
           expectedApps: args.options.expectedApps,
+          expectedReviewers: args.options.expectedReviewers,
           expectedHead,
         })
       );
@@ -856,9 +884,11 @@ export function evaluateQueue(
   const waitKey =
     reason.kind === "pending-checks"
       ? `pending:${frontier.number}:${reason.pending.length}`
-      : reason.kind === "merge-queue"
-        ? `queue:${frontier.number}:${reason.unmergedCount}`
-        : `${reason.kind}:${frontier.number}`;
+      : reason.kind === "awaiting-review"
+        ? `review:${frontier.number}:${reason.reviewers.join(",")}`
+        : reason.kind === "merge-queue"
+          ? `queue:${frontier.number}:${reason.unmergedCount}`
+          : `${reason.kind}:${frontier.number}`;
   return {
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: waitKey },
@@ -906,6 +936,7 @@ export async function runQueued(args: {
       allowDraft: args.options.allowDraft,
       confirmNoChecks,
       expectedApps: args.options.expectedApps,
+      expectedReviewers: args.options.expectedReviewers,
     });
     const applied = applyQueueSnapshot(
       state,

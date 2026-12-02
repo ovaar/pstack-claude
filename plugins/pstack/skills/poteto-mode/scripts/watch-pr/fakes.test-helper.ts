@@ -9,6 +9,7 @@ import type {
   PullRequestFacts,
   Repository,
   RawReviewThread,
+  ReviewOnCommit,
   ReviewThread,
   ReviewThreadPage,
   RollupPage,
@@ -25,6 +26,7 @@ export interface FakeReaderOptions {
   readonly threadPages?: readonly ReviewThreadPage[];
   readonly commitRollups?: readonly CommitRollup[];
   readonly unsettledSuites?: readonly SuiteCheck[];
+  readonly reviews?: readonly ReviewOnCommit[];
   readonly openPullRequests?: readonly OpenPullRequest[];
   readonly defaultBranch?: string;
   readonly origin?: Repository | null;
@@ -154,6 +156,10 @@ export function fakeReader(
     async commitRollups() {
       calls.push("commitRollups");
       return options.commitRollups ?? [{ oid: "head", state: "SUCCESS" }];
+    },
+    async reviewsOnPr() {
+      calls.push("reviewsOnPr");
+      return options.reviews ?? [];
     },
     async unsettledSuites(_requested, head, checksRead) {
       calls.push(`unsettledSuites:${head}:${checksRead}`);
