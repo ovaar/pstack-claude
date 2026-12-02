@@ -462,7 +462,8 @@ export function parseReviews(
         record(review.author, `reviews[${index}].author`).login,
         `reviews[${index}].author.login`
       ),
-      commitId: commit === null ? null : string(commit.oid, "review.commit.oid"),
+      commitId:
+        commit === null ? null : string(commit.oid, "review.commit.oid"),
     });
   });
   return reviews;
@@ -625,7 +626,9 @@ export class GhGitHubReader implements T.GitHubReader {
       context
     );
   }
-  async reviewsOnPr(context: T.PrContext): Promise<readonly T.ReviewOnCommit[]> {
+  async reviewsOnPr(
+    context: T.PrContext
+  ): Promise<readonly T.ReviewOnCommit[]> {
     return parseReviews(await this.graphql(PR_REVIEWS_QUERY, context));
   }
   async openPullRequests(

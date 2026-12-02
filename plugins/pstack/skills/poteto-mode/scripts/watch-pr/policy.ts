@@ -887,8 +887,8 @@ export function evaluateQueue(
       : reason.kind === "awaiting-review"
         ? `review:${frontier.number}:${reason.reviewers.join(",")}`
         : reason.kind === "merge-queue"
-        ? `queue:${frontier.number}:${reason.unmergedCount}`
-        : `${reason.kind}:${frontier.number}`;
+          ? `queue:${frontier.number}:${reason.unmergedCount}`
+          : `${reason.kind}:${frontier.number}`;
   return {
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: waitKey },

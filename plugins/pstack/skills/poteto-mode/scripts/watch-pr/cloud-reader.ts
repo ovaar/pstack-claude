@@ -605,7 +605,9 @@ export class CloudSessionReader implements T.GitHubReader {
     }
     return [{ oid: head, state: null }];
   }
-  async reviewsOnPr(context: T.PrContext): Promise<readonly T.ReviewOnCommit[]> {
+  async reviewsOnPr(
+    context: T.PrContext
+  ): Promise<readonly T.ReviewOnCommit[]> {
     const rows = await this.rows(
       `${this.slug(context)}/pulls/${context.number}/reviews?per_page=100`
     );
