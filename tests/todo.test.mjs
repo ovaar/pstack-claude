@@ -81,4 +81,34 @@ describe("todo.mjs", () => {
     expect(result.stderr).toContain("bug-fix, eval, feature");
     expect(existsSync(join(nonGitWorkDir, "todo.md"))).toBe(false);
   });
+
+  test("tick closes a step and the change lines under it, and lists what stays open", () => {
+    writePlaybook(nonGitWorkDir, "verify.md", '---\nextends: bug-fix\nwhen: Any change.\n---\n- **After** "Binary-search the cause": run the verifier.\n');
+    run("bug-fix");
+    const ticked = run("tick", "1", "2");
+    const lines = readFileSync(join(nonGitWorkDir, "todo.md"), "utf8").split("\n");
+    expect(ticked.code).toBe(0);
+    expect(lines.filter((line) => line.includes("- [x] "))).toHaveLength(3);
+    expect(lines.find((line) => line.includes("(verify.md)"))).toStartWith("  - [x] After");
+    expect(ticked.stdout).toStartWith("4 line(s) still open:\n- [ ] 3. Plan the fix.");
+
+    const skipped = run("tick", "3", "4", "5", "--skip", "one-line fix");
+    expect(skipped.stdout).toBe("1 line(s) still open:\n- [ ] 6. Run **Opening a PR**.\n");
+    const file = readFileSync(join(nonGitWorkDir, "todo.md"), "utf8");
+    expect(file).toContain("- [ ] 5. Stage the commits");
+    expect(file.match(/skip: one-line fix\n/g)).toHaveLength(3);
+    expect(run("tick", "6").stdout).toBe("Every line is closed.\n");
+  });
+
+  test("tick refuses an unknown step or a missing checklist and changes nothing", () => {
+    expect(run("tick", "1").code).toBe(1);
+    run("bug-fix", "--task", "t");
+    const path = join(nonGitWorkDir, ".audit/t.todo.md");
+    const before = readFileSync(path, "utf8");
+    const result = run("tick", "1", "9", "--task", "t");
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("No step 9");
+    expect(readFileSync(path, "utf8")).toBe(before);
+    expect(run("tick", "1", "--skip", " ", "--task", "t").code).toBe(1);
+  });
 });

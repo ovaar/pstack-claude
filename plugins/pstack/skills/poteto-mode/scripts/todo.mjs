@@ -3,9 +3,12 @@
 // and under it each project-playbook change whose quoted anchor is in that step.
 //
 //   node todo.mjs <playbook-stem> [--task <slug>]
+//   node todo.mjs tick <step>... [--skip <reason>] [--task <slug>]
 //
 // The file is todo.md, or .audit/<slug>.todo.md with --task. An existing file is
 // kept as it is, so a rerun prints the ticked list instead of a fresh one.
+// tick marks each numbered step and the change lines under it done, or with
+// --skip ends them with `skip: <reason>`, and prints the lines still open.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -61,23 +64,59 @@ function projectChanges(dir, stem) {
 }
 
 const args = process.argv.slice(2);
-const taskAt = args.indexOf("--task");
-const task = taskAt === -1 ? undefined : args.splice(taskAt, 2)[1];
-const [stem] = args;
-if (!stem) fail("usage: node todo.mjs <playbook-stem> [--task <slug>]");
-if (!stems.includes(stem)) fail(`No bundled playbook "${stem}". Valid stems: ${stems.join(", ")}`);
-if (taskAt !== -1 && !/^[\w.-]+$/.test(task ?? "")) fail("--task needs a slug of letters, digits, dots, dashes or underscores");
+const option = (name) => {
+  const at = args.indexOf(name);
+  return at === -1 ? { given: false } : { given: true, value: args.splice(at, 2)[1] };
+};
+const task = option("--task");
+const skip = option("--skip");
+const [stem, ...steps] = args;
+if (!stem) fail("usage: node todo.mjs <playbook-stem> [--task <slug>]\n       node todo.mjs tick <step>... [--skip <reason>] [--task <slug>]");
+if (task.given && !/^[\w.-]+$/.test(task.value ?? "")) fail("--task needs a slug of letters, digits, dots, dashes or underscores");
 
-const path = task ? join(process.cwd(), ".audit", `${task}.todo.md`) : join(process.cwd(), "todo.md");
+const path = task.given ? join(process.cwd(), ".audit", `${task.value}.todo.md`) : join(process.cwd(), "todo.md");
+const OPEN = /^(\s*)- \[ \] (.*)$/;
+const isOpen = (line) => OPEN.test(line) && !/\bskip: /.test(line);
+
+if (stem === "tick") {
+  if (!existsSync(path)) fail(`No checklist at ${path}. Write it first with: node todo.mjs <playbook-stem>${task.given ? ` --task ${task.value}` : ""}`);
+  if (skip.given && !skip.value?.trim()) fail("--skip needs a reason");
+  const wanted = new Set(steps);
+  if (!wanted.size || [...wanted].some((step) => !/^\d+$/.test(step))) fail("usage: node todo.mjs tick <step>... [--skip <reason>] [--task <slug>]");
+  const lines = readFileSync(path, "utf8").split("\n");
+  const found = new Set();
+  let inStep = false;
+  const close = (line) => {
+    const [, indent, text] = OPEN.exec(line);
+    return skip.given ? `${indent}- [ ] ${text} skip: ${skip.value.trim()}` : `${indent}- [x] ${text}`;
+  };
+  const next = lines.map((line) => {
+    const top = /^- \[[ xX]\] (\d+)\. /.exec(line);
+    if (top) {
+      inStep = wanted.has(top[1]);
+      if (inStep) found.add(top[1]);
+    } else if (!/^\s+- \[/.test(line)) inStep = false;
+    return inStep && isOpen(line) ? close(line) : line;
+  });
+  const missing = [...wanted].filter((step) => !found.has(step));
+  if (missing.length) fail(`No step ${missing.join(", ")} in ${path}`);
+  writeFileSync(path, next.join("\n"));
+  const open = next.filter(isOpen);
+  console.log(open.length ? `${open.length} line(s) still open:\n${open.join("\n")}` : "Every line is closed.");
+  process.exit(0);
+}
+
+if (steps.length) fail("usage: node todo.mjs <playbook-stem> [--task <slug>]");
+if (!stems.includes(stem)) fail(`No bundled playbook "${stem}". Valid stems: ${stems.join(", ")}`);
 if (!existsSync(path)) {
-  const steps = stepsOf(stem);
+  const playbookSteps = stepsOf(stem);
   const home = join(homedir(), ".agents/playbooks");
   const project = join(repoRoot(), ".agents/playbooks");
   const all = [...projectChanges(home, stem), ...(project === home ? [] : projectChanges(project, stem))];
-  const stepOf = (change) => steps.findIndex((step) => step.includes(change.anchor));
+  const stepOf = (change) => playbookSteps.findIndex((step) => step.includes(change.anchor));
   const line = (change, note = "") => `  - [ ] ${change.verb} (${change.name}${note}): ${change.text}`;
   const lines = [`# ${stem}`, ""];
-  steps.forEach((step, i) => {
+  playbookSteps.forEach((step, i) => {
     lines.push(`- [ ] ${i + 1}. ${step}`);
     for (const change of all) if (stepOf(change) === i) lines.push(line(change));
   });
