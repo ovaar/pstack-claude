@@ -115,7 +115,9 @@ async function noChecksCi(
       `no checks reported on head ${facts.headRefOid}, but a commit on this PR has reported checks`
     );
   }
-  return confirmNoChecks(facts)
+  // GitHub reports BLOCKED while a required check or review has yet to report,
+  // which no repository without CI can be waiting on.
+  return confirmNoChecks(facts) && facts.mergeStateStatus !== "BLOCKED"
     ? { ...none, kind: "ci-none", github: merge.github, queuedWithoutRuns }
     : { ...none, kind: "ci-unreported" };
 }
