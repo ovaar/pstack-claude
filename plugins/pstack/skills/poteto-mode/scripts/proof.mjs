@@ -12,12 +12,12 @@
 // PR's head repository, at `<hash12>-<basename>`, then rewrites the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
 // body with `blob/...?raw=true` links. `--task` defaults to the PR's head branch;
 // every PR of one task passes the same task and shares one branch. `--dir <folder>` puts the files under that folder of the branch
-// (`<folder>/<hash12>-<basename>`) for a repository whose convention names one; without it they sit at the branch root. The branch is built with git plumbing, so the checkout's working tree,
-// index and HEAD are never touched. Files are only ever added, and a push that
+// (`<folder>/<hash12>-<basename>`) for a repository whose convention names one; without it they sit at the branch root. The branch is built with git plumbing in a throwaway bare repository, so
+// attach runs from any folder and no checkout's working tree, index, HEAD or objects are touched. Files are only ever added, and a push that
 // loses a race is rebuilt on the new tip, three tries at most.
 //
 // `prune` deletes `pr-assets/<task>` once no open PR body in the repository
-// links into it. It keeps the branch and exits 1 naming the open PRs
+// links into it. Like attach, it runs from any folder. It keeps the branch and exits 1 naming the open PRs
 // otherwise, and exits 0 when the branch is already gone.
 //
 // Test seam: PSTACK_PROOF_WEB_BASE replaces `https://github.com` in the final
@@ -29,8 +29,9 @@
 // A file found that way prints `auth` in place of the status.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { basename, extname } from "node:path";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, extname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -275,20 +276,32 @@ const tolerate = (fn) => {
   }
 };
 
+// Runs fn with a git bound to a throwaway bare repository, the object store for
+// plumbing and the repository a push needs, so the caller's folder can be anything.
+function withScratchGit(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "pstack-proof-"));
+  try {
+    run("git", ["init", "--bare", "--quiet", dir]);
+    return fn((args, options) => run("git", ["--git-dir", dir, ...args], options));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function remoteTip(url, branch) {
   const out = run("git", ["ls-remote", url, `refs/heads/${branch}`]).trim();
   return out ? out.split(/\s/)[0] : null;
 }
 
-function treeFiles(commit) {
-  const out = run("git", ["ls-tree", "-r", "-z", commit]);
+function treeFiles(git, commit) {
+  const out = git(["ls-tree", "-r", "-z", commit]);
   return new Map(out.split("\0").filter(Boolean).map((record) => {
     const [meta, path] = record.split("\t");
     return [path, meta.split(" ")[2]];
   }));
 }
 
-function writeTree(files) {
+function writeTree(git, files) {
   const dirs = new Map();
   const lines = [];
   for (const [path, sha] of files) {
@@ -300,32 +313,32 @@ function writeTree(files) {
       dirs.get(dir).set(path.slice(slash + 1), sha);
     }
   }
-  for (const [dir, inner] of dirs) lines.push(`040000 tree ${writeTree(inner)}\t${dir}`);
-  return run("git", ["mktree", "-z"], { input: lines.map((line) => `${line}\0`).join("") }).trim();
+  for (const [dir, inner] of dirs) lines.push(`040000 tree ${writeTree(git, inner)}\t${dir}`);
+  return git(["mktree", "-z"], { input: lines.map((line) => `${line}\0`).join("") }).trim();
 }
 
 // Adds each medium the tip lacks and pushes one commit on top of the tip.
 // Returns nothing to say when the tip already holds every file.
-function publish(url, branch, files) {
+function publish(git, url, branch, files) {
   let lastError = "";
   for (let attempt = 0; attempt < PUSH_TRIES; attempt++) {
     const tip = remoteTip(url, branch);
     let existing = new Map();
     if (tip) {
-      run("git", ["fetch", "--quiet", url, `refs/heads/${branch}`]);
-      existing = treeFiles("FETCH_HEAD");
+      git(["fetch", "--quiet", url, `refs/heads/${branch}`]);
+      existing = treeFiles(git, "FETCH_HEAD");
     }
     const added = files.filter((file) => !existing.has(file.path));
     if (added.length === 0) return;
     const next = new Map(existing);
-    for (const file of added) next.set(file.path, run("git", ["hash-object", "-w", "--stdin"], { input: file.bytes }).trim());
-    const tree = writeTree(next);
-    const commit = run("git", [
+    for (const file of added) next.set(file.path, git(["hash-object", "-w", "--stdin"], { input: file.bytes }).trim());
+    const tree = writeTree(git, next);
+    const commit = git([
       "-c", "user.name=pstack proof", "-c", "user.email=pstack-proof@users.noreply.github.com",
       "commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", `Add proof to ${branch}`,
     ]).trim();
     try {
-      run("git", ["push", "--quiet", "--no-verify", url, `${commit}:refs/heads/${branch}`]);
+      git(["push", "--quiet", "--no-verify", url, `${commit}:refs/heads/${branch}`]);
       return;
     } catch (error) {
       lastError = firstLine(error);
@@ -359,7 +372,6 @@ async function attach(flags) {
   const media = parseMedia(flags);
   if (flags.task !== undefined) parseTask(flags.task);
   if (flags.dir !== undefined) parseDir(flags.dir);
-  if (tolerate(() => run("git", ["rev-parse", "--git-dir"])) === null) runFail("run attach inside a git checkout");
 
   const view = tolerate(() => JSON.parse(run("gh", ["pr", "view", flags.pr, "--json", "headRefName,headRepository,headRepositoryOwner,body"])));
   if (!view) runFail(`gh could not read ${flags.pr}`);
@@ -372,7 +384,7 @@ async function attach(flags) {
   const entries = media.map((m) => ({ kind: m.kind, caption: m.caption, url: proofUrl({ ...head, task, dir: flags.dir, hash12: m.hash12, name: m.name }) }));
 
   try {
-    publish(`https://github.com/${head.owner}/${head.repo}.git`, branch, files);
+    withScratchGit((git) => publish(git, `https://github.com/${head.owner}/${head.repo}.git`, branch, files));
   } catch (error) {
     if (error instanceof RunError) throw error;
     runFail(`push to ${branch} failed: ${firstLine(error)}`);
@@ -421,7 +433,7 @@ function prune(flags) {
   const holding = open.filter((pr) => (pr.body ?? "").includes(marker)).map((pr) => `#${pr.number}`);
   if (holding.length) return { code: 1, err: `kept ${branch}, open PRs still link to it: ${holding.join(" ")}` };
   try {
-    run("git", ["push", "--quiet", "--no-verify", url, "--delete", `refs/heads/${branch}`]);
+    withScratchGit((git) => git(["push", "--quiet", "--no-verify", url, "--delete", `refs/heads/${branch}`]));
   } catch (error) {
     if (tolerate(() => remoteTip(url, branch)) === null) return { code: 0, out: `${branch} is not on ${flags.repo}` };
     runFail(`could not delete ${branch}: ${firstLine(error)}`);
