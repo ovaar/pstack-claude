@@ -12,7 +12,8 @@ A rule enforced by "prose" has no check: following it is on you and the reviewer
 | A surface-only run passes with `PASS`, or `PARTIAL` with `surface n/n` and every other tier `NOT RUN` or `NOT BUILT`. | `tools/verify/verdict.mjs`, read by the gate and CI; `tests/verify/surface-verdict.test.mjs`, `tests/verify/gate.test.mjs` |
 | A change to the mandate or skill routing also passes `bun tools/verify.mjs --tier all`. | Prose locally; the `Claude Code behavior (haiku)` CI job once a credential is set |
 | On FAIL, fix the product, not the check. | Prose; the honesty ratchet fails when a check stops catching a planted mistake |
-| Product and checks never change in the same pull request, and a check is retired only in a pull request of its own that says why. | Prose |
+| Product and checks never change in the same pull request. | The push gate, `tools/verify/gate.mjs`, which refuses a branch whose diff from its merge base changes both; only `tools/verify/feature-map.json` and `tools/verify/escapes.json` may land with product code |
+| A check is retired only in a pull request of its own that says why. | Prose |
 | Stop after three failed rounds and report BLOCKED. | The gate's message after the third failed round; otherwise prose |
 | Do not set `PSTACK_VERIFY_GATE=off` or push with `--no-verify`. | Prose; only the human bypasses the gate |
 | Verdicts come from structured events, never from what a model wrote. | `tests/verify/roles.test.mjs` (a check imports nothing); doctored traces that only say a skill ran fail B1 and B3 |
