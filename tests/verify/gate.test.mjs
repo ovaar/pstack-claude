@@ -8,9 +8,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 
-import { BYPASS_LINE, decide, hitsOf, isWatched, installHook, judgeChanges, judgeLine, prePushHits, pushPlan, segments, verifyCommit, VERIFIER_TIMEOUT_MS } from "../../tools/verify/gate.mjs";
+import { BYPASS_LINE, crossing, decide, hitsOf, isWatched, installHook, judgeChanges, judgeLine, prePushHits, pushPlan, segments, verifyCommit, VERIFIER_TIMEOUT_MS } from "../../tools/verify/gate.mjs";
 import { check } from "../../tools/verify/check.mjs";
-import { WATCHED } from "../../tools/verify/paths.mjs";
+import { LANDS_WITH_PRODUCT, WATCHED } from "../../tools/verify/paths.mjs";
 import { cleanup, commitAll, ENGINE, evidence, git, productRepo, tempDir } from "./harness.mjs";
 
 let tmp;
@@ -179,12 +179,13 @@ test.each([
 
 // Facts by name, and what the gate asked for, so a case can say that the
 // verifier was not started.
-function facts({ sha = "a".repeat(40), inScope = true, touches = true, line = "PASS surface 2/2 | behavior NOT BUILT | round 1" } = {}) {
+function facts({ sha = "a".repeat(40), inScope = true, changes = ["tools/verify/planted.txt"], touches = true, line = "PASS surface 2/2 | behavior NOT BUILT | round 1" } = {}) {
   const asked = [];
   return {
     asked,
     io: {
       subject: () => (asked.push("subject"), sha === null ? null : { sha, inScope }),
+      changes: () => (asked.push("changes"), changes),
       touches: () => (asked.push("touches"), touches),
       verify: () => (asked.push("verify"), line),
     },
@@ -197,7 +198,7 @@ const run = async (options, hits = PUSHING, env = {}) => {
 };
 
 test("a pass on a watched push allows it", async () => {
-  expect(await run()).toEqual({ allow: true, asked: ["subject", "touches", "verify"] });
+  expect(await run()).toEqual({ allow: true, asked: ["subject", "changes", "touches", "verify"] });
 });
 
 test("no push, no questions", async () => {
@@ -205,7 +206,7 @@ test("no push, no questions", async () => {
 });
 
 test("a push that touches no watched path, or no tree of this plugin, never starts the verifier", async () => {
-  expect(await run({ touches: false })).toEqual({ allow: true, asked: ["subject", "touches"] });
+  expect(await run({ touches: false })).toEqual({ allow: true, asked: ["subject", "changes", "touches"] });
   expect(await run({ inScope: false })).toEqual({ allow: true, asked: ["subject"] });
   expect(await run({ sha: null })).toEqual({ allow: true, asked: ["subject"] });
 });
@@ -247,6 +248,42 @@ test("the third failed round, or a BLOCKED verdict, tells the agent to stop and 
     expect(verdict.message).toMatch(/STOP\. Do not edit further and do not push\. Report to the human/);
   }
   expect((await run({ line: "FAIL surface 1/2 | behavior NOT BUILT | round 2" })).message).not.toContain("STOP");
+});
+
+// --- product and checks in one pull request ------------------------------
+
+const PRODUCT_FILE = "plugins/pstack/skills/why/SKILL.md";
+const CHECK_FILE = "tools/verify/checks/S2-loads-from-tree.mjs";
+
+test("a branch that changes a product path and a check is refused before the verifier, naming one of each", async () => {
+  const verdict = await run({ changes: ["README.md", PRODUCT_FILE, "plugins/pstack/skills/how/SKILL.md", "tests/verify/gate.test.mjs", CHECK_FILE] });
+  expect(verdict.allow).toBe(false);
+  expect(verdict.asked).toEqual(["subject", "changes"]);
+  expect(verdict.message).toContain(PRODUCT_FILE);
+  expect(verdict.message).toContain("tests/verify/gate.test.mjs");
+  expect(verdict.message).toMatch(/Split the pull request/);
+  expect(verdict.message).toContain("Do not set it");
+});
+
+test("product alone, a check alone, or neither, is not a split", async () => {
+  for (const changes of [[PRODUCT_FILE, "VERSION", ".claude-plugin/marketplace.json"], [CHECK_FILE, "tests/verify/gate.test.mjs", ".claude/settings.json"], ["README.md"], []]) {
+    const verdict = await run({ changes });
+    expect([changes, verdict.message]).toEqual([changes, undefined]);
+    expect(verdict.asked).toContain("verify");
+  }
+});
+
+test("the files the repository lands with product code are exempt, and only those", () => {
+  expect(LANDS_WITH_PRODUCT).toEqual(["tools/verify/feature-map.json", "tools/verify/escapes.json"]);
+  for (const file of LANDS_WITH_PRODUCT) expect(crossing([PRODUCT_FILE, file])).toBeNull();
+  expect(crossing([PRODUCT_FILE, "tools/verify/feature-map.json", CHECK_FILE])).toEqual({ product: PRODUCT_FILE, check: CHECK_FILE });
+  expect(crossing([PRODUCT_FILE, "tools/verify/feature-map.json.bak"])).not.toBeNull();
+  expect(crossing([PRODUCT_FILE, "tools/verify/flows/x.mjs"])).not.toBeNull();
+});
+
+test("the bypass allows a split, and a recording or any other file under tests/verify is a check", async () => {
+  expect((await run({ changes: [PRODUCT_FILE, CHECK_FILE] }, PUSHING, { PSTACK_VERIFY_GATE: "off" })).allow).toBe(true);
+  expect(crossing(["VERSION", "tests/verify/fixtures/untouched.S1.0.jsonl"])).not.toBeNull();
 });
 
 test("the first hit that fails decides, and a later one is not verified", async () => {
@@ -326,6 +363,48 @@ test.skipIf(process.platform === "win32")("the Claude Code hook follows `git -C`
     const verdict = hook(command, { cwd: elsewhere });
     expect([command, verdict.status]).toEqual([command, 2]);
   }
+}, LONG);
+
+test.skipIf(process.platform === "win32")("the Claude Code hook refuses a branch that changes product and a check, whether in one commit or two pushes", () => {
+  const { repo } = pushable();
+  commit(repo, "plugins/pstack/skills/why/SKILL.md", "product\n");
+  commit(repo, "tools/verify/checks/S2-loads-from-tree.mjs", "check\n");
+  const blocked = hook("git push", { cwd: repo });
+  expect(blocked.status).toBe(2);
+  expect(blocked.stderr).toContain("plugins/pstack/skills/why/SKILL.md");
+  expect(blocked.stderr).toContain("tools/verify/checks/S2-loads-from-tree.mjs");
+  expect(blocked.stderr).toContain("Split the pull request");
+  // The first half went out on its own; the second, now a different push, still sees the whole branch.
+  git(repo, "reset", "--quiet", "--hard", "HEAD~1");
+  git(repo, "push", "--quiet", "origin", "HEAD:refs/heads/topic");
+  commit(repo, "tools/verify/checks/S2-loads-from-tree.mjs", "check\n");
+  expect(hook("git push origin HEAD:refs/heads/topic", { cwd: repo }).stderr).toContain("Split the pull request");
+  expect(hook("gh pr create --fill", { cwd: repo }).stderr).toContain("Split the pull request");
+}, LONG);
+
+test.skipIf(process.platform === "win32")("each half alone goes on to the verifier, and the feature map lands with product", () => {
+  for (const files of [["plugins/pstack/skills/why/SKILL.md"], ["tools/verify/checks/S2-loads-from-tree.mjs"], ["plugins/pstack/skills/why/SKILL.md", "tools/verify/feature-map.json"]]) {
+    const { repo } = pushable();
+    for (const file of files) commit(repo, file);
+    const verdict = hook("git push", { cwd: repo });
+    expect([files, verdict.status, verdict.stderr.includes("Split the pull request")]).toEqual([files, 2, false]);
+    expect(verdict.stderr).toContain("stand-in CLI");
+  }
+}, LONG);
+
+test.skipIf(process.platform === "win32")("merging main into a branch does not turn main's product and check changes into the branch's", () => {
+  const { repo, remote } = pushable();
+  git(repo, "checkout", "--quiet", "-b", "topic");
+  commit(repo, "tools/verify/checks/S2-loads-from-tree.mjs", "mine\n");
+  git(repo, "checkout", "--quiet", "main");
+  commit(repo, "plugins/pstack/skills/why/SKILL.md", "other pull request\n");
+  commit(repo, "tools/verify/checks/S3-mandate-startup.mjs", "other pull request\n");
+  git(repo, "push", "--quiet", "origin", "main");
+  git(repo, "checkout", "--quiet", "topic");
+  git(repo, "merge", "--quiet", "--no-edit", "origin/main");
+  expect(remote).toBeTruthy();
+  const verdict = hook("git push origin topic", { cwd: repo });
+  expect([verdict.status, verdict.stderr.includes("Split the pull request")]).toEqual([2, false]);
 }, LONG);
 
 test.skipIf(process.platform === "win32")("the Claude Code hook passes a push that carries no watched change", () => {

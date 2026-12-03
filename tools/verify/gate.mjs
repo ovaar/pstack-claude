@@ -30,7 +30,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isMain, PLUGIN } from "../plugin.mjs";
-import { WATCHED } from "./paths.mjs";
+import { JUDGE, LANDS_WITH_PRODUCT, PRODUCT, WATCHED } from "./paths.mjs";
 import { gitEnv } from "./setup.mjs";
 import { judgeLine as judgeVerdict } from "./verdict.mjs";
 
@@ -244,11 +244,26 @@ export function blockMessage({ line, word, round, sha }) {
   return `verify gate: the verifier did not pass${at}${round ? ` (round ${round} of ${MAX_ROUNDS})` : ""}. Fix what it names, commit, run \`bun tools/verify.mjs --tier surface\` until its first line is one the gate accepts (PASS, or PARTIAL with surface n/n and every other tier NOT RUN or NOT BUILT), then push again. ${HUMAN_BYPASS}\nverifier said: ${line ?? "no verdict line"}`;
 }
 
+// Product and checks never change in the same pull request, so a check that
+// fails a round cannot be edited in the push that ships the fix. `files` is
+// what the branch changes against its merge base; the answer is one product
+// file and one check file when it holds both, else null. The files the
+// repository requires to land with product code are not checks here.
+export function crossing(files, { product = PRODUCT, judge = JUDGE, exempt = LANDS_WITH_PRODUCT } = {}) {
+  const under = (file, paths) => paths.some((path) => file === path || file.startsWith(`${path}/`));
+  const code = files.find((file) => under(file, product));
+  const check = files.find((file) => under(file, judge) && !exempt.includes(file));
+  return code && check ? { product: code, check } : null;
+}
+
+export const splitMessage = ({ product, check }) => `verify gate: this branch changes product code (${product}) and a check (${check}) together. Product and checks never change in the same pull request, so a failing check cannot be edited in the push that fixes it. Split the pull request: land the product change on its own, and the check change in another. ${HUMAN_BYPASS}`;
+
 // Every verdict of the gate. `hits` are the pushes or pull requests asked
 // for, `env` is the environment of the process that started the session, and
 // `io` gathers one fact per hit, only when it is needed: the verifier costs
 // seconds, so a bypass and an unwatched push never reach it.
 //   io.subject(hit)  -> { sha, inScope } or null when there is nothing to push
+//   io.changes(hit)  -> what the branch changes against its merge base, or null
 //   io.touches(hit)  -> does the push carry a change to a watched path
 //   io.verify(hit)   -> the first line of a verifier run on the hit's commit
 export async function decide({ hits, env }, io) {
@@ -258,6 +273,8 @@ export async function decide({ hits, env }, io) {
     if (hit.refuse) return { allow: false, message: `verify gate: ${hit.refuse}. ${HUMAN_BYPASS}` };
     const subject = await io.subject(hit);
     if (!subject?.inScope) continue;
+    const mixed = crossing((await io.changes(hit, subject)) ?? []);
+    if (mixed) return { allow: false, message: splitMessage(mixed) };
     if (!(await io.touches(hit, subject))) continue;
     const line = await io.verify(hit, subject);
     const verdict = judgeLine(line);
@@ -377,6 +394,7 @@ export function gitIo(env = process.env) {
       // Only a tree that holds the plugin is one this verifier judges.
       return { sha, inScope: git(hit.dir, ["cat-file", "-e", `${sha}:${PLUGIN}`]).status === 0 };
     },
+    changes: (hit, { sha }) => againstBase(hit.dir, sha),
     touches(hit, { sha }) {
       const files = hit.kind === "pr-create" ? againstBase(hit.dir, sha) : carried(hit.dir, sha, hit);
       return files === null || files.some((file) => isWatched(file));
