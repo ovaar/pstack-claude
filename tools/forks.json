@@ -357,8 +357,8 @@
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/fix-ci/SKILL.md": {
-      "kind": "port-feature",
-      "why": "When `gh pr checks` fails with a GraphQL refusal, as in a Claude Code cloud session, points at the REST reads in `cloud-session-pr-reads.md` and makes the head's check runs and commit statuses the source of truth there.",
+      "kind": "policy",
+      "why": "When `gh pr checks` fails with a GraphQL refusal, as in a Claude Code cloud session, points at the REST reads in `cloud-session-pr-reads.md` and makes the head's check runs and commit statuses the source of truth there. It also makes the code under test the fix for a failing check, allows an edit to the check only with evidence that it was wrong and reported on its own line, and never counts a skipped, deleted or soft-failed check as a fix.",
       "since": "0.9.151",
       "upstream": "not-proposed"
     }
