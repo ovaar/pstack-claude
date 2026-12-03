@@ -316,6 +316,15 @@ describe("attach", () => {
     expect(readFileSync(join(ctx.checkout, "tracked.txt"), "utf8")).toBe("two\n");
   });
 
+  test("runs from a folder outside any git checkout, with media paths relative to it", async () => {
+    const outside = join(ctx.dir, "media");
+    const result = await proof(attachArgs(["shot.png", "Shot"]), { cwd: outside, env: { GIT_CEILING_DIRECTORIES: ctx.dir } });
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    expect(branchFiles()).toEqual([`${hash12(ctx.files.png)}-shot.png`]);
+    expect(recordedBody()).toContain(url("feat/shot", ctx.files.png, "shot.png"));
+  });
+
   test("a push that loses a race is rebuilt on the new tip and keeps both sessions' files", async () => {
     const plumb = (args, input) => spawnSync("git", args, { cwd: ctx.checkout, input, encoding: "utf8" }).stdout.trim();
     const blob = plumb(["hash-object", "-w", "--stdin"], "someone else's proof");
@@ -470,6 +479,14 @@ describe("prune", () => {
     expect(tipOf("pr-assets/EL-9")).not.toBe("");
     open();
     expect((await prune()).code).toBe(0);
+    expect(tipOf("pr-assets/EL-9")).toBe("");
+  });
+
+  test("runs from a folder outside any git checkout", async () => {
+    seed("pr-assets/EL-9");
+    const result = await proof(["prune", "--repo", "octo/repo", "--task", "EL-9"], { cwd: join(ctx.dir, "media"), env: { GIT_CEILING_DIRECTORIES: ctx.dir } });
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
     expect(tipOf("pr-assets/EL-9")).toBe("");
   });
 
