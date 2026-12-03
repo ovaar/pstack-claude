@@ -19,6 +19,7 @@ Branch or PR CI is failing and needs a fast, iterative path to green checks.
 ## Guardrails
 
 - Fix one actionable failure at a time.
+- A failing check is evidence about the change, so fix the code under test. An edit to the failing test, its assertion, its configuration or the workflow changes the check: make it only with evidence that the check was wrong, and report it on its own line. Skipping, deleting or soft-failing a check is never a fix.
 - Prefer minimal, low-risk changes before broader refactors.
 - Keep `gh pr checks` as the source of truth for overall PR CI state.
 - When `gh pr checks` fails with a GraphQL refusal, as in a Claude Code cloud session, read the check runs and commit statuses on the PR's head with the REST commands in [Reading a PR from a Claude Code cloud session](../poteto-mode/references/cloud-session-pr-reads.md), and treat the two together as the source of truth there.
@@ -27,4 +28,5 @@ Branch or PR CI is failing and needs a fast, iterative path to green checks.
 
 - Primary failing job and root error
 - Fixes applied in iteration order
+- Each change to a check, with the evidence that the check was wrong
 - Current CI status and next action

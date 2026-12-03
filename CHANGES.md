@@ -10,6 +10,8 @@ This file is the release changelog, with one `## <version> - <title>` entry per 
 
 `watch-pr` no longer stops on a freshly opened PR whose checks have not reported yet. After 60 seconds with no check on the head it treated the PR as one in a repository without CI, and when GitHub reported the merge state as `BLOCKED`, which it does while a required check or review is still to come, it exited at once with `BLOCKER: merge-blocked`. Such a PR now stays `WAITING` with reason `checks-unreported` until a check reports or `--timeout` passes, and then reports `TIMEOUT` with that reason. The Babysit playbook shows a full drive-mode invocation.
 
+`fix-ci` no longer counts a weakened check as a fix. Its loop to green had no rule against editing the failing check, so skipping a test, loosening an assertion or soft-failing a job passed as a fix. A fix now edits the code under test. An edit to the failing test, its assertion, its configuration or the workflow needs evidence that the check was wrong and gets its own line in the output, and a skipped, deleted or soft-failed check is never a fix.
+
 ## 0.9.163 - Pi agents in Orca reuse a lost worktree, and T3 Code agents say when no checkout came back
 
 On Pi with `pi agent host: orca`, the next run of a worktree agent whose `worktree create` gave up, or whose launching pi exited while it ran, now opens its tab in the workspace Orca made anyway. The extension first asks Orca with `worktree show` for the workspace by the name it gives it, `agent-<id>`, and runs `worktree create` only when Orca reports none. That run used to make a second workspace, with a numeric suffix, and leave the first unrecorded. Thanks to @xinlihhh ([#598](https://github.com/michael-denyer/pstack-claude/pull/598)).
