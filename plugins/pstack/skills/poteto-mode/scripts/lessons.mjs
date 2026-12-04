@@ -289,7 +289,34 @@ function stepsRun(transcript) {
   return steps;
 }
 
-// The Stop hook. It holds the stop once when this session recorded a lesson and ran no step of its fix after.
+const INTERIM = /waiting on its own background work|stopped with background work of its own still running/;
+const INSPECTING = new Set(["Bash", "Read", "Monitor", "TaskOutput", "TaskStop"]);
+
+// True when the latest task notification of this transcript is a subagent's interim "waiting on its own background
+// work" and no tool call that could inspect the awaited work, and no new prompt, came after it.
+function trustsInterimWait(transcript) {
+  let waiting = false;
+  for (const text of readFileSync(transcript, "utf8").split("\n")) {
+    let entry;
+    try {
+      entry = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    const content = entry?.message?.content;
+    if (entry?.type === "user") {
+      const body = typeof content === "string" ? content : Array.isArray(content) ? content.filter((b) => b?.type === "text").map((b) => b.text).join("\n") : "";
+      if (body.includes("<task-notification>")) waiting = INTERIM.test(body);
+      else if (body !== "") waiting = false;
+    } else if (entry?.type === "assistant" && waiting && Array.isArray(content)) {
+      if (content.some((b) => b?.type === "tool_use" && INSPECTING.has(b.name))) waiting = false;
+    }
+  }
+  return waiting;
+}
+
+// The Stop hook. It holds the stop once when the turn ends on an interim wait notification nobody checked, and once
+// when this session recorded a lesson and ran no step of its fix after.
 // Every other case, a broken input included, lets the stop through.
 export function stop(store, input) {
   if (process.env.PSTACK_SESSION_HOOK === "off") return undefined;
@@ -300,6 +327,13 @@ export function stop(store, input) {
     return undefined;
   }
   if (!hook || hook.stop_hook_active === true || typeof hook.transcript_path !== "string") return undefined;
+  if (trustsInterimWait(hook.transcript_path)) {
+    const reason =
+      "The last task notification says a subagent stopped waiting on its own background work, and nothing since checked that work. " +
+      "Before ending the turn, confirm the awaited process is alive and moving (CPU time, output growing) and is not a sleep or poll wait loop. " +
+      "If it is stalled or a loop, stop it and give the work to a fresh subagent with the prior report and branch.";
+    return JSON.stringify({ decision: "block", reason });
+  }
   if (!readLessons(store).some(isDue)) return undefined;
   if (stepsRun(hook.transcript_path).at(-1) !== "add") return undefined;
   const reason =
