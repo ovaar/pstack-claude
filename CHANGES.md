@@ -2,6 +2,12 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - A PreToolUse hook denies a Bash wait loop around sleep
+
+`worker.md` forbids waiting on a background command with `sleep` or a loop, but nothing enforced it, and subagents still wrote `while pgrep -f <pattern>; do sleep 5; done`. Two such loops keep each other alive, because each loop's own shell command line matches the other's `pgrep -f` pattern and macOS `pgrep` skips only its ancestors; one loop alone exits. A run stalled for hours on that deadlock.
+
+Claude Code now runs a `PreToolUse` hook on Bash, `hooks/wait-loop-guard.sh`, that denies a command with a `while` or `until` loop around `sleep` and says what to do instead: run the long command with `run_in_background` and end the turn, or use Monitor with a bounded until-loop. A lone `sleep`, a `for` loop and prose that mentions both words pass, and no other tool is judged. The GitHub Copilot hook applies the same rule to its `bash` calls through the shared `hooks/wait-loop.awk`. Codex wires no `PreToolUse` hook here, so it gets none.
+
 ## Unreleased - watch-pr --expect-review
 
 `watch-pr` can now wait on a review bot. A bot that reports as a pull request review, not as a check, left Babysit with no sanctioned wait for the review gate: the worker rules forbid `sleep`, loops and watchers, and event subscriptions are not always enabled. `watch-pr --expect-review <login>` (repeatable, `name` or `name[bot]`) keeps the watch going until that login's latest review is on the head commit. Until then it reports `WAITING` with reason `awaiting-review`, and `TIMEOUT` with the same reason when `--timeout` runs out. The Babysit playbook names the flag.

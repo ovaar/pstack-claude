@@ -14,7 +14,7 @@ BEGIN {
   sheet = ENVIRON["PSTACK_SHEET"]
   if (tool == "Read" || tool == "view") view_rule()
   else if (tool == "Agent" || tool == "Task" || tool == "task") task_rule()
-  else if (tool == "Bash" || tool == "bash") script_rule(arg("command"))
+  else if (tool == "Bash" || tool == "bash") bash_rule(arg("command"))
   exit 0
 }
 
@@ -58,6 +58,13 @@ function task_rule(    type, model) {
   deny("pstack model check: `" model "` is not one of the user's saved pstack model choices (" sheet "). Set `model` to the model saved for this role: one of " MODEL_LIST "." \
     (MODEL_ALIASES ? " A role saved as inherit-parent or auto omits `model`." : "") \
     " To change the choices, the user reruns setup-pstack.")
+}
+
+# A while or until loop around sleep is denied. Any other command goes to
+# script_rule.
+function bash_rule(cmd) {
+  if (!JBAD && wait_loop(cmd)) deny(WAIT_LOOP_REASON)
+  else script_rule(cmd)
 }
 
 # Tokenize a strict shell form, then let the registered script contract select

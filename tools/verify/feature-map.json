@@ -137,9 +137,12 @@
         "plugins/pstack/hooks/session-start-muse-sheet.md",
         "plugins/pstack/hooks/session-start-muse.md",
         "plugins/pstack/hooks/session-start-opencode.md",
-        "plugins/pstack/hooks/session-start.ps1"
+        "plugins/pstack/hooks/session-start.ps1",
+        "plugins/pstack/hooks/wait-loop-claude.awk",
+        "plugins/pstack/hooks/wait-loop-guard.sh",
+        "plugins/pstack/hooks/wait-loop.awk"
       ],
-      "reason": "The other runtimes' hook files, and the PreToolUse script, which the Claude Code build does not register. A new file in this folder is unmapped until it is listed here or covered."
+      "reason": "The other runtimes' hook files, the Copilot PreToolUse script, and the Bash wait-loop guard, which the verifier does not drive; tests/wait-loop-guard.test.mjs runs it. A new file in this folder is unmapped until it is listed here or covered."
     },
     {
       "globs": [
