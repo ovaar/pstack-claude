@@ -563,6 +563,40 @@ describe("stop", () => {
     expect(stopWith(stdin ?? input(join(scratch, "no-such.jsonl")))).toEqual(lets);
   });
 
+  describe("interim wait notification", () => {
+    const interim = {
+      type: "user",
+      message: {
+        role: "user",
+        content:
+          '<task-notification>\n<status>completed</status>\n<summary>Agent "x" is waiting on its own background work</summary>\n' +
+          "<note>This agent stopped with background work of its own still running.</note>\n</task-notification>",
+      },
+    };
+    const done = { type: "user", message: { role: "user", content: '<task-notification>\n<status>completed</status>\n<summary>Agent "x" finished</summary>\n</task-notification>' } };
+    const said = { type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "I continue when it hands back its report" }] } };
+
+    test("an interim wait with no check after it holds the stop, naming the check", () => {
+      const result = stopWith(input(transcript([userSaid("go"), interim, said])));
+      const decision = JSON.parse(result.out);
+      expect(decision.decision).toBe("block");
+      expect(decision.reason).toContain("alive and moving");
+      expect(decision.reason).toContain("fresh subagent");
+    });
+
+    test("an interim wait followed by a check lets the stop through", () => {
+      expect(stopWith(input(transcript([interim, bash("ps -o time,command -p 4242; tail -n 5 /tmp/out")])))).toEqual(lets);
+    });
+
+    test("a real report after the interim wait lets the stop through", () => {
+      expect(stopWith(input(transcript([interim, done, said])))).toEqual(lets);
+    });
+
+    test("stop_hook_active lets a repeat stop through", () => {
+      expect(stopWith(input(transcript([interim, said]), true))).toEqual(lets);
+    });
+  });
+
   test("PSTACK_SESSION_HOOK=off lets the stop through", () => {
     add("open-one");
     expect(stopWith(input(transcript([bash(recorded)])), { PSTACK_SESSION_HOOK: "off" })).toEqual(lets);
