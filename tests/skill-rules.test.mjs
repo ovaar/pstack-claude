@@ -184,6 +184,21 @@ const rules = [
     phrase: "A program of more than three owners waits for the operator's go on that size",
   },
   {
+    source: "lesson autopilot-owner-cannot-wait-for-review: owners start no wait",
+    file: "poteto-mode/playbooks/autopilot-full.md",
+    phrase: "An owner starts no wait on CI or a review bot",
+  },
+  {
+    source: "lesson autopilot-owner-cannot-wait-for-review: the root holds the waits",
+    file: "poteto-mode/playbooks/autopilot-full.md",
+    phrase: "**You hold one bounded wait per open PR.**",
+  },
+  {
+    source: "lesson autopilot-owner-cannot-wait-for-review: worker hands back at PR-open",
+    file: "poteto-mode/worker.md",
+    phrase: "as an Autopilot-full owner's does, start no wait.",
+  },
+  {
     source: "#188 no self-review in place of an independent one",
     file: "poteto-mode/SKILL.md",
     phrase: "Never count your own review, passing tests, or CI as the independent verdict.",
