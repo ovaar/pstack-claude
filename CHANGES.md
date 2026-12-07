@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - Spawned agents get their own scratch folder
+
+Agents of one session share the session scratchpad, and a kickoff named no scratch path, so two background agents wrote the same generic file name, a PR body draft, and one PR's description was published with the other's text. The `poteto-mode` kickoff rule and swarm Phase A step 4 now give each spawned agent its own `<scratchpad>/<task-slug>/` folder, and `worker.md` tells an agent to write scratch files only there and to check that a body file's first line names the PR before publishing it.
+
 ## Unreleased - A PreToolUse hook denies a Bash wait loop around sleep
 
 `worker.md` forbids waiting on a background command with `sleep` or a loop, but nothing enforced it, and subagents still wrote `while pgrep -f <pattern>; do sleep 5; done`. Two such loops keep each other alive, because each loop's own shell command line matches the other's `pgrep -f` pattern and macOS `pgrep` skips only its ancestors; one loop alone exits. A run stalled for hours on that deadlock.
