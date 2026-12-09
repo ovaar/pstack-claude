@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - proof.mjs attach keeps a closing attribution line last
+
+`proof.mjs attach` appended the `pstack-proof` block to the end of a PR body, so a body whose last lines are the attribution (`🤖 Generated with ...` or `Co-Authored-By: ...`) no longer ended with it. `attach` now inserts a new block before that trailing attribution, and an existing block is still replaced in place, so a second run leaves the body unchanged.
+
 ## Unreleased - Spawned agents get their own scratch folder
 
 Agents of one session share the session scratchpad, and a kickoff named no scratch path, so two background agents wrote the same generic file name, a PR body draft, and one PR's description was published with the other's text. The `poteto-mode` kickoff rule and swarm Phase A step 4 now give each spawned agent its own `<scratchpad>/<task-slug>/` folder, and `worker.md` tells an agent to write scratch files only there and to check that a body file's first line names the PR before publishing it.
