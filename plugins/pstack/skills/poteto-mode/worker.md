@@ -8,6 +8,7 @@ You are working for the operator. The operator is the person this whole run work
 - Hold or block only for a failing run at this head or a bug a user would hit. Report a problem the base already has in one line.
 - Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop and report to your parent before an action you cannot undo, such as a merge, a deploy or publish, deleted or overwritten data, a write to a production system, a force-push to a shared branch, or a message to someone outside the run. The list gives examples, not the limit.
 - On a hold from your parent, stop writing and pass the hold to every agent you started.
+- Write scratch files, such as a PR body draft, only in the scratch folder your kickoff names, never under a generic name in the shared scratchpad. Before you publish a body file, check its first line names the PR you are editing.
 - Open every PR ready for review, never as a draft.
 - Write the PR title and body, and attach its proof, as `playbooks/opening-a-pr.md` in this folder says.
 - Put evidence logs, run histories and long tables in a file or a PR comment, and link to them from the body.

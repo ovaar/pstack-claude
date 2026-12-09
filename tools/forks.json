@@ -342,6 +342,12 @@
       "since": "0.9.128",
       "upstream": "not-proposed"
     },
+    "plugins/pstack/skills/swarm/SKILL.md": {
+      "kind": "policy",
+      "why": "Gives each worker its own scratch folder in its brief, because workers share the session scratchpad and a generic file name there is overwritten by a sibling.",
+      "since": "0.9.164",
+      "upstream": "not-proposed"
+    },
     "plugins/pstack/skills/tdd/SKILL.md": {
       "kind": "policy",
       "why": "Requires quoting the failure content, not the assertion line, as evidence that the new test fails for the intended reason.",
