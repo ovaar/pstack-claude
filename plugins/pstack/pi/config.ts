@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
+import { isSessionHookOff, readSheetText, splitSheetLines } from "../lib/model-sheet.mjs";
+
 const PARENT_MODEL_ALIASES = ["inherit-parent", "auto"];
 
 // A parent passes it to each agent it starts, so the agent knows its depth.
@@ -83,11 +85,12 @@ interface Sheet {
   hcHost: boolean;
   t3Host: boolean;
   orcaHost: boolean;
+  rexHost: boolean;
   piModels: Map<string, string>;
 }
 
 export function parseSheet(text: string): Sheet {
-  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const lines = splitSheetLines(text);
   const piModels = new Map<string, string>();
   for (const line of lines) {
     const m = /^pi models:\s*(.*)$/.exec(line.trim());
@@ -99,12 +102,13 @@ export function parseSheet(text: string): Sheet {
   }
   return {
     text,
-    hookOff: lines.some((l) => l === "session hook: off"),
+    hookOff: isSessionHookOff(lines),
     askToolOff: lines.some((l) => l === "pi ask tool: off"),
     agentToolsOff: lines.some((l) => l === "pi agent tools: off"),
     hcHost: lines.some((l) => l === "pi agent host: hc"),
     t3Host: lines.some((l) => l === "pi agent host: t3"),
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
+    rexHost: lines.some((l) => l === "pi agent host: rex"),
     piModels,
   };
 }
@@ -112,21 +116,19 @@ export function parseSheet(text: string): Sheet {
 // A sheet committed with the project replaces the user's in that project, as the
 // Claude session hook does: the git root of the working directory, or the
 // directory itself when git cannot say (not a repository, or no git).
-// A directory's git root does not change within a process, so it is asked once;
-// the sheet itself is read again on every call.
+// Cache successful lookups. A later git init or a recovered git process can
+// give the same directory a root. The sheet itself is read on every call.
 const gitRoots = new Map<string, string>();
 export function projectRoot(cwd: string): string {
   const cached = gitRoots.get(cwd);
   if (cached !== undefined) return cached;
-  let root = cwd;
   try {
-    root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }).trim();
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ETIMEDOUT") return cwd;
-    // The directory itself is the root, as in the session hook.
+    const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }).trim();
+    gitRoots.set(cwd, root);
+    return root;
+  } catch {
+    return cwd;
   }
-  gitRoots.set(cwd, root);
-  return root;
 }
 
 function projectSheetFile(cwd: string): string | undefined {
@@ -136,23 +138,10 @@ function projectSheetFile(cwd: string): string | undefined {
 
 export function readSheet(agentDir: string, cwd?: string): Sheet | undefined {
   const file = (cwd ? projectSheetFile(cwd) : undefined) ?? join(agentDir, "pstack-models.md");
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(file);
-  } catch {
-    // An absent or unreadable sheet leaves the defaults in place, as the session hooks do.
-    return undefined;
-  }
-  // Windows PowerShell 5.1's `>` writes UTF-16 LE with a byte-order mark. A
-  // sheet that is not valid UTF-16 LE counts as absent, as in the session hooks.
-  if (bytes[0] !== 0xff || bytes[1] !== 0xfe) return parseSheet(bytes.toString("utf8"));
-  try {
-    // ignoreBOM keeps the byte-order mark, so parseSheet drops exactly one, as for
-    // UTF-8. A Node built without ICU throws here, and the sheet counts as absent.
-    return parseSheet(new TextDecoder("utf-16le", { fatal: true, ignoreBOM: true }).decode(bytes));
-  } catch {
-    return undefined;
-  }
+  // An absent, unreadable, or invalid UTF-16 LE sheet leaves defaults in place,
+  // as in the session hooks.
+  const text = readSheetText(file);
+  return text === undefined ? undefined : parseSheet(text);
 }
 
 // The parts of models.json the extension reads; the generator checks the rest.

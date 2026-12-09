@@ -12,6 +12,12 @@
       "since": "0.9.34",
       "upstream": "not-proposed"
     },
+    "plugins/pstack/skills/benchmark-checklist/SKILL.md": {
+      "kind": "policy",
+      "why": "Extends the description's trigger to a perf number or ratio that a subagent or anyone else measured, when the session relays it or argues a plan from it, and says how to vet a number the session did not measure.",
+      "since": "0.9.177",
+      "upstream": "not-proposed"
+    },
     "plugins/pstack/skills/blast-radius/SKILL.md": {
       "kind": "policy",
       "why": "Extends the trigger to run before design when a brief asserts something about existing code.",
@@ -28,6 +34,12 @@
       "kind": "port-feature",
       "why": "Names the generated project skill verify so it replaces Claude Code's bundled user-only /verify and the playbooks can invoke it.",
       "since": "0.9.29",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/skills/figure-it-out/SKILL.md": {
+      "kind": "policy",
+      "why": "Adds four lines from a six-week coordinator run (#567): a parked external gate that later units depend on becomes a unit with an owner and a local stand-in; a gate counts only once its first run shows what it bound to, the item count against the expected count, each step's exit code, and a planted failure turning it red; workers' shared runtime resources are separated before a lock is added, and fan-out is sized by the slowest exclusive gate; and a second stop on a shape the human already ruled on asks once for the class rule.",
+      "since": "0.9.177",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/no-comments/SKILL.md": {
@@ -50,13 +62,13 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/autonomous-run.md": {
       "kind": "policy",
-      "why": "Makes an irreversible action wait for the operator's answer while the rest of the run continues, instead of only surfacing it.",
+      "why": "Makes an irreversible action wait for the operator's answer while the rest of the run continues, instead of only surfacing it. When the session cannot wake itself after the turn ends, the run picks no wake mechanism, says so before the first iteration, and runs only while the turn is active.",
       "since": "0.9.159",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/poteto-mode/playbooks/autopilot-full.md": {
       "kind": "policy",
-      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards. Lets an owner merge trunk in and push without force where its instructions file forbids rewriting a pushed branch.",
+      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards. When the session cannot wake itself after the turn ends, the root arms no tick, starts no unattended work, and reports the limit before the first owner starts. Lets an owner merge trunk in and push without force where its instructions file forbids rewriting a pushed branch.",
       "since": "0.9.39",
       "upstream": "not-proposed"
     },
@@ -110,13 +122,13 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/shipping.md": {
       "kind": "policy",
-      "why": "Lands one PR at a time under the user's landing authority, cancelling pending merges before any chain change, merging only under a service-enforced head condition, arming auto-merge or a queue only behind repository rules that enforce the verdict, and confirming each landing in the destination's history before advancing, with verifiers that drive the real surface through the driver skill in their own worktrees, a matching patch-id that keeps a review only after its applicability to the new base is checked, and the watcher owning blocker classification, with a branch behind its base routed to the topology owner. Stops at merge-ready when GitHub refuses GraphQL, as in a Claude Code cloud session, and points at the REST reads in `cloud-session-pr-reads.md`. Defines landing authority as the user's own message naming the PRs, and merges trunk into the child branch without force where the instructions file forbids rewriting a pushed branch.",
+      "why": "Lands one PR at a time under the user's landing authority, cancelling pending merges before any chain change, merging only under a service-enforced head condition, arming auto-merge or a queue only behind repository rules that enforce the verdict, and confirming each landing in the destination's history before advancing, with verifiers that drive the real surface through the driver skill in their own worktrees, a matching patch-id that keeps a review only after its applicability to the new base is checked, and the watcher owning blocker classification, with a branch behind its base routed to the topology owner. Stops at merge-ready when GitHub refuses GraphQL, as in a Claude Code cloud session, and points at the REST reads in `cloud-session-pr-reads.md`. When the session cannot wake itself after the turn ends, requests no merge that can outlast the turn, starts no unattended work, stops a PR that would need such a merge at merge-ready, cancels no gated merge already pending on entry for that reason alone, and reports one still pending when the turn ends as unwatched. Defines landing authority as the user's own message naming the PRs, and merges trunk into the child branch without force where the instructions file forbids rewriting a pushed branch.",
       "since": "0.9.34",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/poteto-mode/playbooks/worktree-cleanup.md": {
       "kind": "policy",
-      "why": "Holds a worktree with untracked files or a git lock instead of calling untracked files safe to drop, names the untracked count and the lock reason the audit prints, says that a worktree with both tracked edits and untracked files prints both counts, names the status call the audit counts from and a diff command that covers submodules, says that an empty diff never means nothing is at stake because a diff leaves untracked files out and a plain one can leave a submodule out, says that a wip line can stand for work inside a submodule, limits the prune step's kept-commits claim to commits on the worktree's branch and says a submodule's commits go with the worktree, holds ignored files outside the audit's disposable build and cache directories and commits only the worktree's HEAD reflog reaches, naming the ignored and reflog counts and the commands that list them, including ignored paths in initialized submodules, and forbids rm -rf around a locked tree. Reruns the status call before each removal and removes without `--force` except for a clean tree with initialized submodules, and makes the simulator and cache step wait for a decision on a listed set, deleting only transcript files under `projects/` and never a `memory/` directory.",
+      "why": "Holds a worktree with untracked files or a git lock instead of calling untracked files safe to drop, names the untracked count and the lock reason the audit prints, says that a worktree with both tracked edits and untracked files prints both counts, names the status call the audit counts from and a diff command that covers submodules, says that an empty diff never means nothing is at stake because a diff leaves untracked files out and a plain one can leave a submodule out, says that a wip line can stand for work inside a submodule, limits the prune step's kept-commits claim to commits on the worktree's branch and says a submodule's commits go with the worktree, holds ignored files outside the audit's disposable build and cache directories and commits only the worktree's HEAD reflog reaches, naming the ignored and reflog counts and the commands that list them, including ignored paths in initialized submodules, names the hidden count of files flagged skip-worktree or assume-unchanged and the autostash count of a stopped rebase or merge, with how to see or restore each, and forbids rm -rf around a locked tree. Reruns the status call before each removal and removes without `--force` except for a clean tree with initialized submodules, and makes the simulator and cache step wait for a decision on a listed set, deleting only transcript files under `projects/` and never a `memory/` directory.",
       "since": "0.9.74",
       "upstream": "not-proposed"
     },
@@ -128,7 +140,7 @@
     },
     "plugins/pstack/skills/poteto-mode/scripts/bootstrap.ts": {
       "kind": "policy",
-      "why": "Exits with a clear message when run without bun and installs production dependencies only.",
+      "why": "Exits with a clear message when run without Bun and installs locked production dependencies in the user cache, so runtime installs do not change the Codex plugin bundle.",
       "since": "0.9.11",
       "upstream": "not-proposed"
     },
@@ -146,13 +158,13 @@
     },
     "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.ts": {
       "kind": "policy",
-      "why": "Threads one WatchDeadline through discovery, commands, and polling, reports a deadline verdict instead of throwing, rejects an --interval longer than one timer can sleep, and says in its help that --interval does not shorten the 60 second no-checks confirmation and that exit 0 from --status-only does not mean ready. Reads through FallbackGitHubReader, which switches to the cloud-session REST reader at the first GraphQL refusal. Adds the repeatable --expect-app option, checked as a GitHub App slug, which names the apps whose queued suite with no runs counts as pending. Adds the --head option, checked as a 7 to 40 digit commit SHA and refused with --stack or --queued-stack, which names the commit just pushed.",
+      "why": "Threads one WatchDeadline through discovery, commands, and polling, reports a deadline verdict instead of throwing, rejects an --interval longer than one timer can sleep, and says in its help that --interval does not shorten the 60 second no-checks confirmation and that exit 0 from --status-only does not mean ready. Reads through FallbackGitHubReader, which switches to the cloud-session REST reader at the first GraphQL refusal. Adds the repeatable --expect-app option, checked as a GitHub App slug, which names the apps whose queued suite with no runs counts as pending. Adds the --head option, checked as a 7 to 40 digit commit SHA and refused with --stack or --queued-stack, which names the commit just pushed. Loads Commander from the user cache prepared by the CLI wrapper.",
       "since": "0.9.24",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/poteto-mode/scripts/watch-pr/fakes.test-helper.ts": {
       "kind": "policy",
-      "why": "Extends the fake reader with the base revision, the default branch, and a factsOnReread option for every pullRequest read after the first, parses its facts through the real parsePullRequest, and tags each rollup page, repeating the last one across polls, so a test can replay a head commit with no rollup, and returns the head's failed or pending suite checks from a typed option. Its suite read reports no uncounted apps.",
+      "why": "Extends the fake reader with the base revision, the default branch, and a factsOnReread option for every pullRequest read after the first, parses its facts through the real parsePullRequest, and tags each rollup page, repeating the last one across polls, so a test can replay a head commit with no rollup, and returns the head's failed or pending suite checks from a typed option. Its suite read reports no uncounted apps. Returns the head's workflow runs from a typed option, as one page.",
       "since": "0.9.10",
       "upstream": "not-proposed"
     },
@@ -164,7 +176,7 @@
     },
     "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.ts": {
       "kind": "policy",
-      "why": "Runs every gh and git call under the shared deadline, reports a binary that cannot be spawned as a non-retryable query failure, reads the base revision, pages through every review thread, refuses a review-thread or check-rollup cursor that does not advance and a review-thread page that promises more pages without a cursor, fails completed conclusions that gh buckets as pending, refuses a checkout PR paired with a different explicit repository, reads the repository's default branch, leaves every PR whose head is that branch in the PR's own repository out of stack ordering as parent, child, and seed, orders a stack only through branches in the PR's own repository, while rejecting duplicate head branches, cycles, and a full open-PR page, reads a repository with no checks configured as its own result when gh reports none and the head commit has no rollup, and reads each check suite on a head that has not finished cleanly as a check, as when Actions waits for approval, where another app's queued suite with no runs does not count and, beside reported checks, only a suite with no runs that waits for approval or for Actions to start counts. Validates the run count before skipping covered suites and reports an unsupported `gh api --slurp` as a permanent CLI error and the GraphQL refusal of a Claude Code cloud session, found on any stderr line, as a non-retryable query failure. Exports run for the cloud-session reader. Throws the `missing-field` query failure. A suite from an app named with --expect-app counts as pending too, and the suite read returns each unfinished suite with no runs that it did not count by app name and slug.",
+      "why": "Runs every gh and git call under the shared deadline, reports a binary that cannot be spawned as a non-retryable query failure, reads the base revision, pages through every review thread, refuses a review-thread or check-rollup cursor that does not advance and a review-thread page that promises more pages without a cursor, fails completed conclusions that gh buckets as pending, refuses a checkout PR paired with a different explicit repository, reads the repository's default branch, leaves every PR whose head is that branch in the PR's own repository out of stack ordering as parent, child, and seed, orders a stack only through branches in the PR's own repository, while rejecting duplicate head branches, cycles, and a full open-PR page, reads a repository with no checks configured as its own result when gh reports none and the head commit has no rollup, and reads each check suite on a head that has not finished cleanly as a check, as when Actions waits for approval, where another app's queued suite with no runs does not count and, beside reported checks, only a suite with no runs that waits for approval or for Actions to start counts. Validates the run count before skipping covered suites and reports an unsupported `gh api --slurp` as a permanent CLI error and the GraphQL refusal of a Claude Code cloud session, found on any stderr line, as a non-retryable query failure. Exports run for the cloud-session reader. Throws the `missing-field` query failure. A suite from an app named with --expect-app counts as pending too, and the suite read returns each unfinished suite with no runs that it did not count by app name and slug. Reads the head's Actions workflow runs through one reader method, which the startup-failure suite read uses and which the check read calls to tell a cancelled check from a replaced run. Beside reported checks, reads the check runs of each unfinished Actions suite with runs, which counts as pending while its newest finish, or the start of a run still going, falls within two minutes, by a clock the constructor takes. A suite with no finished run counts only while some run has not started, so a workflow's first jobs created between the two reads stay pending and a suite whose runs are all in progress does not. When any suite counts, reads the head's workflow runs once and drops the suites of an agent's workflow, such as Copilot's code review, whose job also starts queued.",
       "since": "0.9.24",
       "upstream": "not-proposed"
     },
@@ -194,7 +206,7 @@
     },
     "plugins/pstack/skills/poteto-mode/scripts/watch-pr/types.ts": {
       "kind": "policy",
-      "why": "Adds the review-required, behind-base, and merge-blocked gate reasons, the landing revision on open PR facts and in the ready proof, the head repository of an open PR, the default-branch reader method, deadline, spawn-failed, snapshot-changed, and invalid-stack query failures, the mergeability-unknown wait reason, and the no-checks reading (a none-reported fast path, a no-rollup page, the ci-none state, the ci-unreported first sighting, and the checks-unreported wait reason), and the check-suites source on each failed or pending suite row, its typed reader method, and the non-retryable unsupported-gh and graphql-refused failures. Names the query failure for a missing response field `missing-field`, not `missing-key`, for the same scanner. Adds the suite read, which returns the uncounted apps beside the suite checks, the expected apps on the reader method and the polling options, and the uncounted apps on ci-clean and ci-none. Adds the --head commit to the polling options as expectedHead.",
+      "why": "Adds the review-required, behind-base, and merge-blocked gate reasons, the landing revision on open PR facts and in the ready proof, the head repository of an open PR, the default-branch reader method, deadline, spawn-failed, snapshot-changed, and invalid-stack query failures, the mergeability-unknown wait reason, and the no-checks reading (a none-reported fast path, a no-rollup page, the ci-none state, the ci-unreported first sighting, and the checks-unreported wait reason), and the check-suites source on each failed or pending suite row, its typed reader method, and the non-retryable unsupported-gh and graphql-refused failures. Names the query failure for a missing response field `missing-field`, not `missing-key`, for the same scanner. Adds the suite read, which returns the uncounted apps beside the suite checks, the expected apps on the reader method and the polling options, and the uncounted apps on ci-clean and ci-none. Adds the --head commit to the polling options as expectedHead. Adds the reader method that returns the pages of the head's Actions workflow runs.",
       "since": "0.9.24",
       "upstream": "not-proposed"
     },
@@ -230,7 +242,7 @@
     },
     "plugins/pstack/skills/reflect/SKILL.md": {
       "kind": "port-feature",
-      "why": "Finds the session transcript with the port's find-transcript.mjs under the Claude Code projects directory that claude-project-dir.mjs prints, so a reflect run can read turns compacted out of its context, and edits a skill copy under the Claude Code skills directories. Before approval it says that the copy of a pstack skill is a separate skill, which pstack's routing can keep bypassing.",
+      "why": "Finds the session transcript with the port's find-transcript.mjs under the Claude Code projects directory that claude-project-dir.mjs prints, so a reflect run can read turns compacted out of its context, and edits a skill copy under the Claude Code skills directories. Before approval it says that the copy of a pstack skill is a separate skill, which pstack's routing can keep bypassing. It also indexes a transcript too large to read in full with index-transcript.mjs, answers a decision question in the request after the findings, and edits an existing project or personal skill in place. The Freehand preamble points to its active-session journal and trusted project skill directory.",
       "since": "0.1.0",
       "upstream": "not-proposed"
     },
@@ -242,13 +254,13 @@
     },
     "plugins/pstack/skills/show-me-your-work/SKILL.md": {
       "kind": "policy",
-      "why": "Documents that log.sh also neutralizes a cell opening with a double quote.",
+      "why": "Documents that log.sh also neutralizes a cell opening with a double quote, and adds three lines from a six-week run (#568): call log.sh directly or through a shell function because zsh does not word-split a command held in a variable, keep what a later step or a rerun needs out of session scratch and make a second slip against the run's own rule a built guard, and run the trail audit over the rows since the last one and the cross-model review at each landing a run goes on past instead of handing back, with `reviewed by` naming the model that read the trail. It also says log.sh keeps a log inside a git worktree out of `git status`, that a bare printf does not, and that committing an excluded log takes `git add -f`.",
       "since": "0.9.41",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/show-me-your-work/scripts/log.sh": {
       "kind": "policy",
-      "why": "Prefixes a cell opening with a double quote so a spreadsheet or TSV reader cannot parse it as a quoted field, appends each row through one perl syswrite so parallel writers cannot interleave rows longer than the shell's stdio buffer, reports a short or failed write, and falls back to upstream's printf when perl is missing or does not work.",
+      "why": "Prefixes a cell opening with a double quote so a spreadsheet or TSV reader cannot parse it as a quoted field, appends each row through one perl syswrite so parallel writers cannot interleave rows longer than the shell's stdio buffer, reports a short or failed write, and falls back to upstream's printf when perl is missing or does not work. It also adds a log inside a git worktree to the repository's local info/exclude, unless the log is already tracked or ignored, so the skill's rule to leave the log out of git holds without editing .gitignore. A failed exclude write only warns, so the row is still appended.",
       "since": "0.9.41",
       "upstream": "not-proposed"
     },
@@ -306,9 +318,15 @@
       "since": "0.9.128",
       "upstream": "not-proposed"
     },
+    "plugins/pstack/skills/statechart/scripts/lean/run.ts": {
+      "kind": "policy",
+      "why": "Checks Lake's bundled Lean version, limits toolchain children to the named environment used by the port, and matches qualified replay targets by their full suffix.",
+      "since": "0.9.179",
+      "upstream": "not-proposed"
+    },
     "plugins/pstack/skills/statechart/scripts/run.ts": {
       "kind": "policy",
-      "why": "Gives mise and java a named environment through childEnv, not the whole environment, because the plugin directory's scanner reads a whole environment given to a child beside a download URL as a credential forward (MCP_FORWARDS_CREDENTIAL_ENV).",
+      "why": "Gives mise and java a named environment through childEnv, not the whole environment, because the plugin directory's scanner reads a whole environment given to a child beside a download URL as a credential forward (MCP_FORWARDS_CREDENTIAL_ENV). Annotates exitClass as returning 0 | 1 | 2 so strict tsc accepts CheckResult.",
       "since": "0.9.116",
       "upstream": "not-proposed"
     },
@@ -326,7 +344,7 @@
     },
     "plugins/pstack/skills/statechart/scripts/test/cli.test.ts": {
       "kind": "policy",
-      "why": "Resolves the temp folder before the symlinked-launcher test computes its relative link, because macOS keeps that folder under the /var symlink and the link would otherwise miss the launcher, so the suite passes on macOS. The signal-while-writing test's poll returns false when its walk meets the worker's rename of draft to done, instead of failing with ENOENT. Spawns the command with the named child environment from run.ts, not the whole environment, for the same scanner.",
+      "why": "Resolves the temp folder before the symlinked-launcher test computes its relative link, because macOS keeps that folder under the /var symlink and the link would otherwise miss the launcher, so the suite passes on macOS. The signal-while-writing test's poll returns false when its walk meets the worker's rename of draft to done, instead of failing with ENOENT. Spawns the command with the named child environment from run.ts, not the whole environment, for the same scanner. Awaits signalWhile without returning its handle object so strict tsc accepts TestFn.",
       "since": "0.9.105",
       "upstream": "not-proposed"
     },

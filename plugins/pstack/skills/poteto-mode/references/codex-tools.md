@@ -42,7 +42,7 @@ A thread-limit error from `spawn_agent` is a capacity error, so changing the mod
 poteto-mode's Subagents section sets Claude-specific defaults (`subagent_type: "pstack:poteto-agent"`, `run_in_background: true`). On Codex:
 
 - There is no `poteto-agent` subagent type. Route an ad-hoc subagent through poteto-mode's style by dispatching a `spawn_agent` whose instructions tell it to read the `poteto-mode` skill in full first.
-- When the exposed spawn schema accepts a role, map Claude's `general-purpose` to `agent_type: "default"`, or use `explorer` for exploration when available. Omit the role field when the schema has none, and on a full-history fork (`fork_context: true`), which inherits the parent's role and rejects a new one. Instruct exploration agents to leave files unchanged on either interface. A read-oriented role does not enforce read-only permissions. If the job requires enforced read-only access, use a Codex session with a read-only sandbox or report that the current host cannot provide that guarantee.
+- When the exposed spawn schema accepts a role, map Claude's `general-purpose` to `agent_type: "default"`, or use `explorer` for exploration when available. Omit the role field when the schema has none, and on a full-history fork (`fork_context: true`), which inherits the parent's role and rejects a new one. Instruct exploration agents to leave files unchanged on either interface. A read-oriented role does not enforce read-only permissions, so it does not give a skill's `readonly: true`. If the job requires enforced read-only access, use a Codex session with a read-only sandbox or report that the current host cannot provide that guarantee.
 - For blind candidates or reviewers who should see only the brief, use `fork_context: false` on the older spawn interface or `fork_turns: "none"` where available. Check the exposed tool schema before dispatching.
 - `spawn_agent` calls already run concurrently with your turn, so `run_in_background: true` has no separate flag. Issue the dispatch and continue.
 - `spawn_agent` may expose `model` and `reasoning_effort` independently, or neither, so check the exposed schema before resolving either, and pass each only when the schema has it. Without `reasoning_effort`, skip the effort steps below and say that the dispatch set no level; the child runs at whatever effort the host gives it. Without `model`, the Model names substitutions below cannot reach that spawn, so say so instead of claiming a distinct model.
@@ -81,7 +81,17 @@ The [driver policy](../SKILL.md#non-negotiables) selects the app driver. For ski
 | `run` (drive a CLI/TUI to see a change work) | Run the app yourself via `shell` and observe the real output. |
 | Project UI driver | Drive the UI with whatever automation you have, or hand the user a concrete manual check. Do not claim done without observing the artifact. |
 | `plugin-dev:skill-development` (Claude's SKILL.md authoring guidance) | Follow your platform's skill-authoring guidance; the `writing-skills` skill if present. Keep `name` + `description` frontmatter and progressive disclosure. |
-| `loop` (recurring/self-paced re-invocation, used by `babysit`) | Codex has no `loop` skill. Re-run the step yourself on a cadence, or use a Codex scheduled task if available. |
+| `loop` (recurring/self-paced re-invocation, used by `babysit`) | Codex has no `loop` skill. Repeat a check whose stop condition your own work can reach within the turn, in that turn, until it holds. Re-run any other step, such as one that waits on CI, a reviewer, or a merge queue, yourself on a cadence. Use [Wake-up verdicts](#wake-up-verdicts) to check whether this client can wake the chat after the turn ends. Where the verdict allows it, schedule the wake-up in this chat. Without a wake-up, re-run the step only while the turn is active, and report the last state you saw when it ends. In a recipe or prompt that contains a literal `/loop`, drop only the command and keep the rest of the prompt. When that prompt asks for unattended work, as the overnight recipe does, apply step 2 of [Autonomous run](../playbooks/autonomous-run.md) whichever playbook or skill runs it. When you hand such a prompt to the user, say which of the Codex clients above can wake it after the turn ends. |
+
+### Wake-up verdicts
+
+Stamped from `tools/harnesses/codex.mjs` (edit there, rerun `tools/generate.mjs`). Unknown or unverified client modes count as unable to wake themselves after the turn ends; run active-turn work only.
+
+| Client / session | Wake-up verdict | Conditions and evidence |
+| --- | --- | --- |
+| a scheduled task in the ChatGPT desktop app | able (conditional) | returns to this chat with its context while the computer is on and the app is running. The task runs unattended under your default sandbox, which must allow the step's commands. Where admin requirements disallow `approval_policy = "never"`, the task falls back to the approvals of your permission mode, so it is a wake-up only when none of the step's commands would wait for an approval. *(evidence: ChatGPT desktop scheduled tasks docs)* |
+| a scheduled task in ChatGPT web | able (conditional) | returns to this chat with no local folder or worktree between runs, only when the step needs no local checkout and its commands run there *(evidence: ChatGPT web scheduled tasks docs)* |
+| the Codex CLI or IDE extension | unable | Scheduled tasks are created and managed in ChatGPT web and the desktop app, and the docs don't say that one can return to a Codex CLI or IDE extension session, so count that session as unable to wake itself after the turn ends. `clock.sleep` pauses inside the active turn, and `create_goal` takes no wake-up time. Neither has been tested in a signed-in session after the turn ends. *(evidence: Codex CLI 0.173.0-alpha.4.1 probe (`tools/runtime-schemas/codex.json`) and docs)* |
 
 ## Per-skill notes
 
@@ -92,6 +102,7 @@ Affected skill entry points point here. Most skills need only the tables above. 
 | `interrogate` | The `subagent_type`/`model` dispatch fields map to `spawn_agent`; substitute your configured Codex models and keep the adversary panel model-diverse. |
 | `setup-pstack` | The skill's [Other runtimes](../../setup-pstack/references/runtimes.md) table names the Codex sheet path and how it loads; the slugs are your Codex models (see Model names above). The role rows are identical. |
 | `no-comments` | There is no `comment-sicko` subagent type; see Subagent policy above. |
+| `no-prose` | Read `principle-encode-lessons-in-structure` through the principle-leaf row in Tool actions. |
 | `thermos` | There are no thermo-nuclear subagent types; see Subagent policy above. |
 | `teach` | Running `how` and `why` in parallel maps to `spawn_agent` fan-out; image generation uses the configured Codex equivalent. |
 | `create-verification-skill` | The generated skill lands under `.claude/skills/verify/` on Claude Code; write it to Codex's project-skill location instead. The app-driving harness is platform-neutral. |

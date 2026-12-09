@@ -6,27 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pstack from "../plugins/pstack/omp/index.mjs";
 import { RUNTIMES, validateOmpPackage } from "../tools/runtimes.mjs";
-import { mappingCoverage } from "./mapping-coverage.mjs";
-import { sheetCases, writeSheet } from "./session-hook-sheets.mjs";
-
-mappingCoverage(RUNTIMES.find((r) => r.name === "OMP"), [
-  ["AskUserQuestion", "`AskUserQuestion`"],
-  ["subagent_type", "`subagent_type`"],
-  ["run_in_background", "`run_in_background`"],
-  ["TodoWrite", "`TodoWrite`"],
-  ["TaskCreate", "`TaskCreate`"],
-  ["readonly", "`readonly`"],
-  ["the `Skill` tool", "the `Skill` tool"],
-  ["the `Agent` tool", "the `Agent` tool"],
-  ["plugin-dev", "`plugin-dev:skill-development`"],
-  ["CLAUDE.md", "`CLAUDE.md`"],
-  ["pstack:poteto-agent", "`pstack:poteto-agent`"],
-  ["general-purpose", "`general-purpose`"],
-  ["isolation: \"worktree\"", "`isolation: \"worktree\"`"],
-  [".claude/skills", "`.claude/skills`"],
-  ["${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects", "`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects`"],
-  ["`loop`", "`loop`"],
-]);
+import { sheetCasesFor, writeSheet } from "./session-hook-sheets.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const plugin = join(root, "plugins/pstack");
@@ -86,7 +66,7 @@ describe("OMP marketplace plugin", () => {
         return JSON.parse(result.stdout);
       };
       expect(run().main.systemPrompt[1]).toContain("<EXTREMELY_IMPORTANT>");
-      for (const { sheet: contents, off } of sheetCases) {
+      for (const { sheet: contents, off } of sheetCasesFor("OMP", "plugins/pstack/omp/index.mjs", "tests/omp.test.mjs")) {
         rmSync(sheet, { recursive: true, force: true });
         writeSheet(sheet, contents);
         const result = run();

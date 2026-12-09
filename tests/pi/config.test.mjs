@@ -70,6 +70,13 @@ test("only an exact pi agent host: orca line runs agents in Orca terminals", () 
   }
 });
 
+test("only an exact pi agent host: rex line runs agents in Rex tabs", () => {
+  expect(parseSheet("bug-fix: opus\r\npi agent host: rex\r\n").rexHost).toBe(true);
+  for (const sheet of ["bug-fix: opus\n", "pi agent host: orca\n", "pi agent host: rex \n", "agent host: rex\n", "pi agent host: Rex\n"]) {
+    expect({ sheet, rex: parseSheet(sheet).rexHost }).toEqual({ sheet, rex: false });
+  }
+});
+
 test("an agent file loads as pstack:<name> with its body and model, and an effort is checked against models.json", () => {
   const root = mkdtempSync(join(tmpdir(), "pstack-agents-"));
   try {
@@ -172,6 +179,19 @@ test.skipIf(process.platform === "win32")("a git call that times out is not cach
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);
+
+test("the same subdirectory discovers the project sheet after git init", () => {
+  const { dir, agent, repo } = sheetDirs();
+  try {
+    const sub = join(repo, "sub");
+    mkdirSync(sub);
+    expect(readSheet(agent, sub)?.piModels.get("opus")).toBe("agent/model");
+    expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
+    expect(readSheet(agent, sub)?.piModels.get("opus")).toBe("project/model");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("a working directory that is not a repository checks itself, then the agent sheet", () => {
   const { dir, agent, repo } = sheetDirs();
