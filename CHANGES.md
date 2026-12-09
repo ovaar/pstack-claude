@@ -6,6 +6,10 @@ This file is the release changelog, with one `## <version> - <title>` entry per 
 
 Agents of one session share the session scratchpad, and a kickoff named no scratch path, so two background agents wrote the same generic file name, a PR body draft, and one PR's description was published with the other's text. The `poteto-mode` kickoff rule and swarm Phase A step 4 now give each spawned agent its own `<scratchpad>/<task-slug>/` folder, and `worker.md` tells an agent to write scratch files only there and to check that a body file's first line names the PR before publishing it.
 
+## Unreleased - Autopilot-full owners hand back at PR-open, and the root holds the waits
+
+In the Autopilot-full playbook, each background owner used to babysit its PR to merge-ready. A background subagent may have no way to wait for a slow review bot: a permission classifier can refuse its Monitor or `watch-pr` run, and the forge's event listener can be turned off. Every owner then handed back right after it opened its PR, and the root inherited every wait without a plan for it. Owners now build, prove, open the PR and hand back its head SHA, and start no wait. The root holds one bounded `watch-pr` wait per open PR, or checks each open PR once each time it wakes when its runtime refuses that wait too, and gives each later round, such as review remarks, red CI or merge prep, to a fresh owner with the remarks. `worker.md` tells such an owner to start no wait.
+
 ## Unreleased - A PreToolUse hook denies a Bash wait loop around sleep
 
 `worker.md` forbids waiting on a background command with `sleep` or a loop, but nothing enforced it, and subagents still wrote `while pgrep -f <pattern>; do sleep 5; done`. Two such loops keep each other alive, because each loop's own shell command line matches the other's `pgrep -f` pattern and macOS `pgrep` skips only its ancestors; one loop alone exits. A run stalled for hours on that deadlock.
