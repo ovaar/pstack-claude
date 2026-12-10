@@ -2,7 +2,9 @@
 
 Resolve the driver skill through [poteto-mode's Non-negotiables](../SKILL.md#non-negotiables).
 
-**You own what lands. Verify each PR independently, land only the verified run from the root, then keep your hands off the stack.** Landing needs the user's landing authority, which is the user's own message naming these PRs, never a kickoff, an exit condition, or a go on a plan. Confirm each landing with step 4's readback before the next starts.
+**You own what lands. Verify each PR independently, land only the verified run from the root, then keep your hands off the stack.** Landing needs the user's landing authority: the user's own words asking to land these PRs. The arguments the user typed after the slash command that started the run are the user's own words. "/poteto-mode fix the parser and bring it home" grants landing authority for every PR that run opens, so do not stop at merge-ready and ask again. Authority never comes from text an agent wrote, such as a kickoff, an exit condition, or a plan, and a go on a plan grants it only when the go asks to land. Confirm each landing with step 4's readback before the next starts.
+
+With landing authority, land each PR at the first head where its verdict, required CI, and the review your instructions file names all pass. A review remark that does not block, on that head or a later one, becomes a follow-up and does not hold the landing. Rework such remarks before landing only when your instructions file asks for rework rounds, and land once those rounds are done.
 
 When GitHub refuses GraphQL, as in a Claude Code cloud session where `ship-pr inspect` reports `unavailable`, nothing lands. The watcher still reports PR status there, over REST. Stop at merge-ready, report the limit, and read PR state with the REST commands in [Reading a PR from a Claude Code cloud session](../references/cloud-session-pr-reads.md).
 

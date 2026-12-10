@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - Shipping counts the slash command's arguments as landing authority
+
+The Shipping playbook defined landing authority as the user's own message naming the PRs, never a kickoff. A merge request the user typed as the arguments of the slash command that started the run read as kickoff text, so the run stopped at merge-ready, kept reworking review remarks that did not block while the review bot approved, and the user had to repeat the request. Shipping now says the slash command's arguments are the user's own words and grant landing authority for the PRs that run opens, while text an agent wrote still never does. With that authority, a PR lands at the first head where its verdict, required CI and the named review pass, and a later remark that does not block becomes a follow-up unless the instructions file asks for rework rounds.
+
 ## Unreleased - proof.mjs attach keeps a closing attribution line last
 
 `proof.mjs attach` appended the `pstack-proof` block to the end of a PR body, so a body whose last lines are the attribution (`🤖 Generated with ...` or `Co-Authored-By: ...`) no longer ended with it. `attach` now inserts a new block before that trailing attribution, and an existing block is still replaced in place, so a second run leaves the body unchanged.
