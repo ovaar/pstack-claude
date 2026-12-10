@@ -41,7 +41,12 @@ if (args[0] === "pr" && args[1] === "view") {
 } else if (args[0] === "api") {
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   fs.appendFileSync(path.join(dir, "writes.log"), JSON.stringify(input.body) + "\\n");
+  const before = pr.body;
   pr.body = input.body;
+  if (pr.clobber > 0) {
+    pr.clobber--;
+    pr.body = before + "\\nlinked by a bot";
+  }
   fs.writeFileSync(file, JSON.stringify(pr));
 } else {
   process.exit(1);
@@ -197,6 +202,28 @@ describe("attach", () => {
     expect(block).not.toContain(`![Walkthrough]`);
     expect(block.indexOf(image)).toBeLessThan(block.indexOf(video));
     expect(block.slice(block.indexOf(video))).toMatch(/opens the recording/);
+  });
+
+  test("a bot that rewrites the body from its earlier copy right after the write gets the block written again, once, and the output says so", async () => {
+    const file = join(ctx.ghDir, "pr.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), clobber: 1 }));
+    const result = await proof(attachArgs([ctx.files.png, "Shot"]));
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    expect(writes()).toHaveLength(2);
+    const body = recordedBody();
+    expect(body.split(START)).toHaveLength(2);
+    expect(body).toContain("linked by a bot");
+    expect(result.out.split("\n").at(-1)).toBe("body: proof block re-applied 1 time(s) after a concurrent body edit, 1 marker(s) now");
+  });
+
+  test("a body that loses the block every time exits 1 after three more writes", async () => {
+    const file = join(ctx.ghDir, "pr.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), clobber: 99 }));
+    const result = await proof(attachArgs([ctx.files.png, "Shot"]));
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("concurrent body edit");
+    expect(writes()).toHaveLength(4);
   });
 
   test("a second identical run adds no commit and leaves the body as it was", async () => {
