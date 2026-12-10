@@ -211,7 +211,7 @@ describe("attach", () => {
     expect(bare("rev-list", "--count", BR)).toBe("1");
   });
 
-  test("a different set replaces the block in place and keeps the earlier files", async () => {
+  test("a different set extends the block in place and keeps the earlier files", async () => {
     expect((await proof(attachArgs([ctx.files.png, "First"]))).code).toBe(0);
     const first = recordedBody();
     const before = "Before the block\n\n";
@@ -225,7 +225,7 @@ describe("attach", () => {
     expect(body.endsWith(END + after)).toBe(true);
     expect(body.split(START)).toHaveLength(2);
     expect(blockOf(body)).toContain(`![Second](${url("feat/shot", ctx.files.svg, "term.svg")})`);
-    expect(blockOf(body)).not.toContain("First");
+    expect(blockOf(body)).toContain(`![First](${url("feat/shot", ctx.files.png, "shot.png")})`);
     expect(branchFiles().sort()).toEqual([`${hash12(ctx.files.png)}-shot.png`, `${hash12(ctx.files.svg)}-term.svg`].sort());
     expect(bare("rev-list", "--count", BR)).toBe("2");
   });

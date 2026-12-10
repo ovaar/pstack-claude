@@ -9,7 +9,7 @@
 // no command itself.
 //
 // `attach` publishes each medium to the orphan branch `pr-assets/<task>` of the
-// PR's head repository, at `<hash12>-<basename>`, then rewrites the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
+// PR's head repository, at `<hash12>-<basename>`, then adds links, skipping any the block already holds, to the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
 // body with `blob/...?raw=true` links. `--task` defaults to the PR's head branch;
 // every PR of one task passes the same task and shares one branch. `--dir <folder>` puts the files under that folder of the branch
 // (`<folder>/<hash12>-<basename>`) for a repository whose convention names one; without it they sit at the branch root. The branch is built with git plumbing in a throwaway bare repository, so
@@ -165,12 +165,23 @@ export const proofUrl = ({ owner, repo, task, dir, hash12, name }) =>
 
 const escapeCaption = (caption) => caption.replace(/[\\[\]]/g, "\\$&");
 
+const entryText = ({ kind, caption, url }) =>
+  kind === "image"
+    ? `${caption}\n\n![${escapeCaption(caption)}](${url})`
+    : `[${escapeCaption(caption)}](${url}) (opens the recording)`;
+
 export function buildBlock(entries) {
-  const body = entries.map(({ kind, caption, url }) =>
-    kind === "image"
-      ? `${caption}\n\n![${escapeCaption(caption)}](${url})`
-      : `[${escapeCaption(caption)}](${url}) (opens the recording)`);
-  return [START, "## Proof", "", body.join("\n\n"), END].join("\n");
+  return [START, "## Proof", "", entries.map(entryText).join("\n\n"), END].join("\n");
+}
+
+// Adds entries to the block already in the body, after the ones there, and skips an entry whose URL the block holds.
+export function appendToBlock(body, entries) {
+  const start = body.indexOf(START);
+  const end = start === -1 ? -1 : body.indexOf(END, start);
+  if (end === -1) return mergeBody(body, buildBlock(entries));
+  const fresh = entries.filter(({ url }) => !body.slice(start, end).includes(url));
+  if (fresh.length === 0) return body;
+  return `${body.slice(0, end).trimEnd()}\n\n${fresh.map(entryText).join("\n\n")}\n${body.slice(end)}`;
 }
 
 // The closing attribution a PR body must end with: one or more trailing lines
@@ -410,7 +421,7 @@ async function attach(flags) {
     runFail(`push to ${branch} failed: ${firstLine(error)}`);
   }
 
-  const merged = mergeBody(view.body ?? "", buildBlock(entries));
+  const merged = appendToBlock(view.body ?? "", entries);
   if (merged !== (view.body ?? "")) {
     try {
       run("gh", ["api", "--method", "PATCH", `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}`, "--input", "-"], { input: JSON.stringify({ body: merged }) });
