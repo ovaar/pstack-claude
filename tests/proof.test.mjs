@@ -627,6 +627,11 @@ describe("term", () => {
     expect(wide.w).toBeGreaterThan(small.w);
     expect(tall.h).toBeGreaterThan(small.h);
   });
+
+  test("the picture is wide enough for the widest line at a 0.62em glyph advance plus the padding on both sides", async () => {
+    const svg = await draw(`${"W".repeat(70)}\n`);
+    expect(Number(/width="(\d+)"/.exec(svg)[1])).toBeGreaterThanOrEqual(Math.ceil(70 * 14 * 0.62 + 32));
+  });
 });
 
 describe("the playbook", () => {

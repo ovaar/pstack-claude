@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - proof.mjs term no longer clips the widest line
+
+`proof.mjs term` sized the picture from an assumed 8.4px glyph advance at font size 14, narrower than the 0.62em advance of `ui-monospace`, the first font in its stack. On macOS the last one or two characters of the widest line fell outside the picture. The width now uses a 0.62em advance, and a test pins it.
+
 ## Unreleased - proof.mjs attach keeps a closing attribution line last
 
 `proof.mjs attach` appended the `pstack-proof` block to the end of a PR body, so a body whose last lines are the attribution (`🤖 Generated with ...` or `Co-Authored-By: ...`) no longer ended with it. `attach` now inserts a new block before that trailing attribution, and an existing block is still replaced in place, so a second run leaves the body unchanged.
