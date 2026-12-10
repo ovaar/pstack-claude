@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - proof.mjs attach keeps a closing attribution line last
+
+`proof.mjs attach` appended the `pstack-proof` block to the end of a PR body, so a body whose last lines are the attribution (`🤖 Generated with ...` or `Co-Authored-By: ...`) no longer ended with it. `attach` now inserts a new block before that trailing attribution, and an existing block is still replaced in place, so a second run leaves the body unchanged.
+
 ## Unreleased - Every delegate hands back at PR-open, and its parent owns the wait
 
 The Autopilot-full fix moved the review wait from owners to the root, but `worker.md` still let any other worker hold one wait for a review bot, and nothing told the lead of the Feature playbook or any other playbook to own it. A Feature delegate briefed to babysit its PR to merge-ready found its watcher refused and the forge's event listener off, and handed back with the wait unresolved. `worker.md` now tells every worker to hand back the PR and its head SHA and start no wait, even when its kickoff asks for merge-ready. **Opening a PR**, which every playbook runs, tells the agent that started the delegate to own the wait: a `watch-pr --status-only` check each time it wakes, or one bounded background `watch-pr` where its runtime and instructions file allow it, and never a polling loop. The Feature brief ends at the open PR. `tests/worker-wait.test.mjs` now scans every skill file and fails on a sentence that asks a delegate to babysit, wait for CI or review, or start a watcher.

@@ -173,13 +173,33 @@ export function buildBlock(entries) {
   return [START, "## Proof", "", body.join("\n\n"), END].join("\n");
 }
 
+// The closing attribution a PR body must end with: one or more trailing lines
+// that credit the tool, such as `🤖 Generated with ...` or `Co-Authored-By: ...`.
+const ATTRIBUTION_LINE = /^(?:🤖 Generated with\b|Co-Authored-By:)/i;
+
+function splitAttribution(body) {
+  const lines = body.split("\n");
+  let end = lines.length;
+  while (end > 0 && lines[end - 1].trim() === "") end--;
+  let start = end;
+  while (start > 0 && ATTRIBUTION_LINE.test(lines[start - 1])) start--;
+  if (start === end) return { head: body, tail: "" };
+  const offset = lines.slice(0, start).join("\n").length + (start > 0 ? 1 : 0);
+  return { head: body.slice(0, offset), tail: body.slice(offset) };
+}
+
+const joinWithGap = (head, next) => {
+  if (head === "") return next;
+  const gap = head.endsWith("\n\n") ? "" : head.endsWith("\n") ? "\n" : "\n\n";
+  return head + gap + next;
+};
+
 export function mergeBody(body, block) {
   const start = body.indexOf(START);
   const end = start === -1 ? -1 : body.indexOf(END, start);
   if (start !== -1 && end !== -1) return body.slice(0, start) + block + body.slice(end + END.length);
-  if (body === "") return block;
-  const gap = body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : "\n\n";
-  return body + gap + block;
+  const { head, tail } = splitAttribution(body);
+  return tail === "" ? joinWithGap(body, block) : joinWithGap(joinWithGap(head, block), tail);
 }
 
 // ---- argv ----
