@@ -196,7 +196,17 @@ const rules = [
   {
     source: "lesson autopilot-owner-cannot-wait-for-review: worker hands back at PR-open",
     file: "poteto-mode/worker.md",
-    phrase: "as an Autopilot-full owner's does, start no wait.",
+    phrase: "Start no wait on CI or a review bot, and do not babysit the PR",
+  },
+  {
+    source: "lesson autopilot-owner-cannot-wait-for-review: the starting agent owns the wait",
+    file: "poteto-mode/playbooks/opening-a-pr.md",
+    phrase: "so never brief one to babysit its PR or to wait for CI or a review bot.",
+  },
+  {
+    source: "lesson autopilot-owner-cannot-wait-for-review: the Feature brief ends at PR-open",
+    file: "poteto-mode/playbooks/feature.md",
+    phrase: "The brief ends the delegate's work at its open PR and head SHA",
   },
   {
     source: "#188 no self-review in place of an independent one",
