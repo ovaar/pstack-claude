@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - proof.mjs term no longer clips the widest line
+
+`proof.mjs term` sized the picture from an assumed 8.4px glyph advance at font size 14, narrower than the 0.62em advance of `ui-monospace`, the first font in its stack. On macOS the last one or two characters of the widest line fell outside the picture. The width now uses a 0.62em advance, and a test pins it.
+
 ## Unreleased - Spawned agents get their own scratch folder
 
 Agents of one session share the session scratchpad, and a kickoff named no scratch path, so two background agents wrote the same generic file name, a PR body draft, and one PR's description was published with the other's text. The `poteto-mode` kickoff rule and swarm Phase A step 4 now give each spawned agent its own `<scratchpad>/<task-slug>/` folder, and `worker.md` tells an agent to write scratch files only there and to check that a body file's first line names the PR before publishing it.
