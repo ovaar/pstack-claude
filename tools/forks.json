@@ -56,7 +56,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/autopilot-full.md": {
       "kind": "policy",
-      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards. Owners hand back at PR-open and start no wait, and the root holds one bounded wait per open PR, with one status check per wake where its runtime refuses that wait, and gives each later round to a fresh owner. Lets an owner merge trunk in and push without force where its instructions file forbids rewriting a pushed branch.",
+      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards. Owners hand back at PR-open and start no wait, and the root holds one bounded wait per open PR, with one status check per wake where its runtime or instructions file refuses that wait, and gives each later round to a fresh owner. Lets an owner merge trunk in and push without force where its instructions file forbids rewriting a pushed branch.",
       "since": "0.9.39",
       "upstream": "not-proposed"
     },
@@ -80,7 +80,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/feature.md": {
       "kind": "policy",
-      "why": "Gives every file-writing delegate its own worktree, based on the branch's HEAD when it builds on unmerged commits, and forbids writing in a worktree a delegate still holds.",
+      "why": "Gives every file-writing delegate its own worktree, based on the branch's HEAD when it builds on unmerged commits, and forbids writing in a worktree a delegate still holds, and ends each delegate's brief at its open PR and head SHA with the review wait left to the lead.",
       "since": "0.9.39",
       "upstream": "not-proposed"
     },
@@ -92,7 +92,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md": {
       "kind": "policy",
-      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it, names the destination repository on `gh pr create`, and lets a repository's own pull request template replace the body headings.",
+      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it, names the destination repository on `gh pr create`, and lets a repository's own pull request template replace the body headings, and says that a delegate hands back at PR-open and starts no wait while the agent that started it owns the wait, through a status check at each wake or one bounded background watch-pr where its runtime and instructions file allow it, never a polling loop.",
       "since": "0.9.10",
       "upstream": "not-proposed"
     },
@@ -200,7 +200,7 @@
     },
     "plugins/pstack/skills/poteto-mode/worker.md": {
       "kind": "policy",
-      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, passes a parent's hold down to every agent the worker started, sends PR title and body rules to Opening a PR instead of repeating them, and tells a worker to start a command that can run longer than three minutes in the background and never wait on it with sleep, a loop, or a watcher. An owner whose kickoff says to hand back at PR-open starts no wait and hands back the PR and its head SHA.",
+      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, passes a parent's hold down to every agent the worker started, sends PR title and body rules to Opening a PR instead of repeating them, and tells a worker to start a command that can run longer than three minutes in the background and never wait on it with sleep, a loop, or a watcher. Every worker hands back the PR and its head SHA once the PR is open and starts no wait on CI or a review bot, even when its kickoff asks for merge-ready.",
       "since": "0.9.159",
       "upstream": "not-proposed"
     },
