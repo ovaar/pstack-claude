@@ -236,6 +236,20 @@ describe("attach", () => {
     expect(recordedBody().startsWith(`No trailing newline\n\n${START}`)).toBe(true);
   });
 
+  test("a body that ends in an attribution line keeps it last, and a second run leaves the body as it was", async () => {
+    const attribution = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
+    const original = `## Why\n\nBecause.\n\n${attribution}\n`;
+    writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body: original }));
+    const args = attachArgs([ctx.files.png, "Shot"]);
+    expect((await proof(args)).code).toBe(0);
+    const first = recordedBody();
+    expect(first.startsWith(`## Why\n\nBecause.\n\n${START}`)).toBe(true);
+    expect(first.trimEnd().endsWith(attribution)).toBe(true);
+    expect(first.split(START)).toHaveLength(2);
+    expect((await proof(args)).code).toBe(0);
+    expect(recordedBody()).toBe(first);
+  });
+
   test("a head branch with a slash gives a nested ref pr-assets/fix/thing and its URL keeps the slash", async () => {
     rmSync(ctx.dir, { recursive: true, force: true });
     ctx = setup("fix/thing", "Body\n");
