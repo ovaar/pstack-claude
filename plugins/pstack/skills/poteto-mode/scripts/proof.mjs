@@ -76,7 +76,10 @@ const HEAD_LINES = 10;
 const TAIL_LINES = 49;
 const MAX_COLUMNS = 160;
 const TAB = 8;
-const CHAR_W = 8.4;
+const FONT_SIZE = 14;
+// The font stack starts with ui-monospace, whose advance is about 0.62em; a narrower
+// assumed advance sized the picture too small and cut off the widest line's end.
+const CHAR_W = FONT_SIZE * 0.62;
 const LINE_H = 20;
 const BAR_H = 36;
 const PAD = 16;
@@ -124,7 +127,7 @@ export function renderTerm(transcript, title = "terminal") {
   const rows = lines
     .map((line, i) => `<text x="${PAD}" y="${BAR_H + PAD + 14 + i * LINE_H}" xml:space="preserve">${escapeXml(line)}</text>`)
     .join("\n");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" font-size="14">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" font-size="${FONT_SIZE}">
 <rect width="${width}" height="${height}" rx="8" fill="#1e1e1e"/>
 <rect width="${width}" height="${BAR_H}" rx="8" fill="#333333"/>
 <rect y="${BAR_H - 8}" width="${width}" height="8" fill="#333333"/>

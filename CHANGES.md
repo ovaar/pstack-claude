@@ -6,6 +6,10 @@ This file is the release changelog, with one `## <version> - <title>` entry per 
 
 The Shipping playbook defined landing authority as the user's own message naming the PRs, never a kickoff. A merge request the user typed as the arguments of the slash command that started the run read as kickoff text, so the run stopped at merge-ready, kept reworking review remarks that did not block while the review bot approved, and the user had to repeat the request. Shipping now says the slash command's arguments are the user's own words and grant landing authority for the PRs that run opens, while text an agent wrote still never does. With that authority, a PR lands at the first head where its verdict, required CI and the named review pass, and a later remark that does not block becomes a follow-up unless the instructions file asks for rework rounds.
 
+## Unreleased - proof.mjs term no longer clips the widest line
+
+`proof.mjs term` sized the picture from an assumed 8.4px glyph advance at font size 14, narrower than the 0.62em advance of `ui-monospace`, the first font in its stack. On macOS the last one or two characters of the widest line fell outside the picture. The width now uses a 0.62em advance, and a test pins it.
+
 ## Unreleased - proof.mjs attach appends to the existing proof block
 
 A second `proof.mjs attach` on one PR replaced the `pstack-proof` block, so only the last call's pictures stayed in the body although every file reached the assets branch. `attach` now adds the new entries inside the existing block, after the earlier ones, and skips an entry whose image URL the block already holds, so a repeat run leaves the body unchanged.
