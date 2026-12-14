@@ -226,6 +226,20 @@ describe("attach", () => {
     expect(writes()).toHaveLength(4);
   });
 
+  test("a bot that drops a second attach's entry but keeps the earlier block gets the entry written again", async () => {
+    expect((await proof(attachArgs([ctx.files.png, "First"]))).code).toBe(0);
+    const first = recordedBody();
+    writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body: first, clobber: 1 }));
+
+    const result = await proof(attachArgs([ctx.files.svg, "Second"]));
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    const block = blockOf(recordedBody());
+    expect(block).toContain(`![First](${url("feat/shot", ctx.files.png, "shot.png")})`);
+    expect(block).toContain(`![Second](${url("feat/shot", ctx.files.svg, "term.svg")})`);
+    expect(result.out.split("\n").at(-1)).toBe("body: proof block re-applied 1 time(s) after a concurrent body edit, 1 marker(s) now");
+  });
+
   test("a second identical run adds no commit and leaves the body as it was", async () => {
     const args = attachArgs([ctx.files.png, "Shot"], [ctx.files.mp4, "Clip"]);
     expect((await proof(args)).code).toBe(0);
@@ -238,7 +252,7 @@ describe("attach", () => {
     expect(bare("rev-list", "--count", BR)).toBe("1");
   });
 
-  test("a different set replaces the block in place and keeps the earlier files", async () => {
+  test("a different set extends the block in place and keeps the earlier files", async () => {
     expect((await proof(attachArgs([ctx.files.png, "First"]))).code).toBe(0);
     const first = recordedBody();
     const before = "Before the block\n\n";
@@ -252,9 +266,34 @@ describe("attach", () => {
     expect(body.endsWith(END + after)).toBe(true);
     expect(body.split(START)).toHaveLength(2);
     expect(blockOf(body)).toContain(`![Second](${url("feat/shot", ctx.files.svg, "term.svg")})`);
-    expect(blockOf(body)).not.toContain("First");
+    expect(blockOf(body)).toContain(`![First](${url("feat/shot", ctx.files.png, "shot.png")})`);
     expect(branchFiles().sort()).toEqual([`${hash12(ctx.files.png)}-shot.png`, `${hash12(ctx.files.svg)}-term.svg`].sort());
     expect(bare("rev-list", "--count", BR)).toBe("2");
+  });
+
+  test("a second attach on the same PR appends its image inside the block and keeps the first, and a repeat adds nothing", async () => {
+    expect((await proof(attachArgs([ctx.files.png, "First"]))).code).toBe(0);
+    const firstUrl = url("feat/shot", ctx.files.png, "shot.png");
+    const secondUrl = url("feat/shot", ctx.files.svg, "term.svg");
+    const first = recordedBody();
+    const after = "\n\nAfter the block\n";
+    writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body: first + after }));
+
+    expect((await proof(attachArgs([ctx.files.svg, "Second"]))).code).toBe(0);
+    const body = recordedBody();
+    expect(body.split(START)).toHaveLength(2);
+    expect(body.split(END)).toHaveLength(2);
+    expect(body.endsWith(END + after)).toBe(true);
+    const block = blockOf(body);
+    const one = `First\n\n![First](${firstUrl})`;
+    const two = `Second\n\n![Second](${secondUrl})`;
+    expect(block).toContain(one);
+    expect(block).toContain(two);
+    expect(block.indexOf(one)).toBeLessThan(block.indexOf(two));
+
+    writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body }));
+    expect((await proof(attachArgs([ctx.files.png, "First"], [ctx.files.svg, "Second"]))).code).toBe(0);
+    expect(recordedBody()).toBe(body);
   });
 
   test("an empty body gets the block alone, and the gap before an appended block is one blank line", async () => {
@@ -653,6 +692,11 @@ describe("term", () => {
     const tall = size(await draw("ab\n".repeat(10)));
     expect(wide.w).toBeGreaterThan(small.w);
     expect(tall.h).toBeGreaterThan(small.h);
+  });
+
+  test("the picture is wide enough for the widest line at a 0.62em glyph advance plus the padding on both sides", async () => {
+    const svg = await draw(`${"W".repeat(70)}\n`);
+    expect(Number(/width="(\d+)"/.exec(svg)[1])).toBeGreaterThanOrEqual(Math.ceil(70 * 14 * 0.62 + 32));
   });
 });
 

@@ -9,7 +9,7 @@
 // no command itself.
 //
 // `attach` publishes each medium to the orphan branch `pr-assets/<task>` of the
-// PR's head repository, at `<hash12>-<basename>`, then rewrites the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
+// PR's head repository, at `<hash12>-<basename>`, then adds links, skipping any the block already holds, to the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
 // body with `blob/...?raw=true` links. `--task` defaults to the PR's head branch;
 // every PR of one task passes the same task and shares one branch. `--dir <folder>` puts the files under that folder of the branch
 // (`<folder>/<hash12>-<basename>`) for a repository whose convention names one; without it they sit at the branch root. The branch is built with git plumbing in a throwaway bare repository, so
@@ -25,8 +25,9 @@
 // github.com URLs.
 //
 // After the write, attach reads the body again after a short settle. A bot that
-// rewrites the body from an earlier copy can drop the block, so a missing block is
-// written again, at most SETTLE_TRIES times, and a block still missing exits 1.
+// rewrites the body from an earlier copy can drop the block or the new entries in it,
+// so missing entries are written again, at most SETTLE_TRIES times, and entries still
+// missing exit 1.
 // The settle wait is skipped under PSTACK_PROOF_WEB_BASE.
 //
 // A private repository answers 404 to a request with no login, so a URL that
@@ -83,7 +84,10 @@ const HEAD_LINES = 10;
 const TAIL_LINES = 49;
 const MAX_COLUMNS = 160;
 const TAB = 8;
-const CHAR_W = 8.4;
+const FONT_SIZE = 14;
+// The font stack starts with ui-monospace, whose advance is about 0.62em; a narrower
+// assumed advance sized the picture too small and cut off the widest line's end.
+const CHAR_W = FONT_SIZE * 0.62;
 const LINE_H = 20;
 const BAR_H = 36;
 const PAD = 16;
@@ -131,7 +135,7 @@ export function renderTerm(transcript, title = "terminal") {
   const rows = lines
     .map((line, i) => `<text x="${PAD}" y="${BAR_H + PAD + 14 + i * LINE_H}" xml:space="preserve">${escapeXml(line)}</text>`)
     .join("\n");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" font-size="14">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" font-size="${FONT_SIZE}">
 <rect width="${width}" height="${height}" rx="8" fill="#1e1e1e"/>
 <rect width="${width}" height="${BAR_H}" rx="8" fill="#333333"/>
 <rect y="${BAR_H - 8}" width="${width}" height="8" fill="#333333"/>
@@ -172,12 +176,23 @@ export const proofUrl = ({ owner, repo, task, dir, hash12, name }) =>
 
 const escapeCaption = (caption) => caption.replace(/[\\[\]]/g, "\\$&");
 
+const entryText = ({ kind, caption, url }) =>
+  kind === "image"
+    ? `${caption}\n\n![${escapeCaption(caption)}](${url})`
+    : `[${escapeCaption(caption)}](${url}) (opens the recording)`;
+
 export function buildBlock(entries) {
-  const body = entries.map(({ kind, caption, url }) =>
-    kind === "image"
-      ? `${caption}\n\n![${escapeCaption(caption)}](${url})`
-      : `[${escapeCaption(caption)}](${url}) (opens the recording)`);
-  return [START, "## Proof", "", body.join("\n\n"), END].join("\n");
+  return [START, "## Proof", "", entries.map(entryText).join("\n\n"), END].join("\n");
+}
+
+// Adds entries to the block already in the body, after the ones there, and skips an entry whose URL the block holds.
+export function appendToBlock(body, entries) {
+  const start = body.indexOf(START);
+  const end = start === -1 ? -1 : body.indexOf(END, start);
+  if (end === -1) return mergeBody(body, buildBlock(entries));
+  const fresh = entries.filter(({ url }) => !body.slice(start, end).includes(url));
+  if (fresh.length === 0) return body;
+  return `${body.slice(0, end).trimEnd()}\n\n${fresh.map(entryText).join("\n\n")}\n${body.slice(end)}`;
 }
 
 // The closing attribution a PR body must end with: one or more trailing lines
@@ -419,7 +434,6 @@ async function attach(flags) {
     runFail(`push to ${branch} failed: ${firstLine(error)}`);
   }
 
-  const block = buildBlock(entries);
   const writeBody = (body) => {
     try {
       run("gh", ["api", "--method", "PATCH", `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}`, "--input", "-"], { input: JSON.stringify({ body }) });
@@ -427,7 +441,7 @@ async function attach(flags) {
       runFail(`gh could not write the body of ${flags.pr}: ${firstLine(error)}`);
     }
   };
-  const merged = mergeBody(view.body ?? "", block);
+  const merged = appendToBlock(view.body ?? "", entries);
   if (merged !== (view.body ?? "")) writeBody(merged);
 
   const base = process.env.PSTACK_PROOF_WEB_BASE;
@@ -436,9 +450,10 @@ async function attach(flags) {
     if (!base) await new Promise((done) => setTimeout(done, SETTLE_WAIT_MS));
     const fresh = tolerate(() => JSON.parse(run("gh", ["pr", "view", flags.pr, "--json", "body"])).body ?? "");
     if (fresh === null) runFail(`gh could not read the body of ${flags.pr} again`);
-    if (fresh.includes(block)) break;
+    const repaired = appendToBlock(fresh, entries);
+    if (repaired === fresh) break;
     if (settle === SETTLE_TRIES) runFail(`the proof block of ${flags.pr} was dropped by a concurrent body edit ${SETTLE_TRIES} times`);
-    writeBody(mergeBody(fresh, block));
+    writeBody(repaired);
     rewrites++;
   }
 
