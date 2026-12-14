@@ -24,6 +24,12 @@
 // URL check only, and makes its retries skip the wait. The body keeps the real
 // github.com URLs.
 //
+// After the write, attach reads the body again after a short settle. A bot that
+// rewrites the body from an earlier copy can drop the block or the new entries in it,
+// so missing entries are written again, at most SETTLE_TRIES times, and entries still
+// missing exit 1.
+// The settle wait is skipped under PSTACK_PROOF_WEB_BASE.
+//
 // A private repository answers 404 to a request with no login, so a URL that
 // does not answer 200 is looked up once more through `gh`, which is signed in.
 // A file found that way prints `auth` in place of the status.
@@ -59,6 +65,8 @@ const PR_URL = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)$/;
 const PUSH_TRIES = 3;
 const CHECK_TRIES = 5;
 const CHECK_WAIT_MS = 2000;
+const SETTLE_TRIES = 3;
+const SETTLE_WAIT_MS = 3000;
 
 class UsageError extends Error {}
 class RunError extends Error {}
@@ -401,6 +409,8 @@ async function status(url, base) {
 const onBranch = ({ owner, repo }, branch, path) =>
   tolerate(() => run("gh", ["api", `repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${branch}`, "--jq", ".sha"]).trim()) ? true : false;
 
+const finalBody = async (pr) => tolerate(() => JSON.parse(run("gh", ["pr", "view", pr, "--json", "body"])).body ?? "") ?? "";
+
 async function attach(flags) {
   const pr = parsePr(flags.pr);
   const media = parseMedia(flags);
@@ -424,16 +434,29 @@ async function attach(flags) {
     runFail(`push to ${branch} failed: ${firstLine(error)}`);
   }
 
-  const merged = appendToBlock(view.body ?? "", entries);
-  if (merged !== (view.body ?? "")) {
+  const writeBody = (body) => {
     try {
-      run("gh", ["api", "--method", "PATCH", `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}`, "--input", "-"], { input: JSON.stringify({ body: merged }) });
+      run("gh", ["api", "--method", "PATCH", `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}`, "--input", "-"], { input: JSON.stringify({ body }) });
     } catch (error) {
       runFail(`gh could not write the body of ${flags.pr}: ${firstLine(error)}`);
     }
-  }
+  };
+  const merged = appendToBlock(view.body ?? "", entries);
+  if (merged !== (view.body ?? "")) writeBody(merged);
 
   const base = process.env.PSTACK_PROOF_WEB_BASE;
+  let rewrites = 0;
+  for (let settle = 0; ; settle++) {
+    if (!base) await new Promise((done) => setTimeout(done, SETTLE_WAIT_MS));
+    const fresh = tolerate(() => JSON.parse(run("gh", ["pr", "view", flags.pr, "--json", "body"])).body ?? "");
+    if (fresh === null) runFail(`gh could not read the body of ${flags.pr} again`);
+    const repaired = appendToBlock(fresh, entries);
+    if (repaired === fresh) break;
+    if (settle === SETTLE_TRIES) runFail(`the proof block of ${flags.pr} was dropped by a concurrent body edit ${SETTLE_TRIES} times`);
+    writeBody(repaired);
+    rewrites++;
+  }
+
   const lines = [];
   const bad = [];
   for (const [i, { url }] of entries.entries()) {
@@ -442,6 +465,7 @@ async function attach(flags) {
     lines.push(`${signedIn ? "auth" : code}  ${url}`);
     if (code !== 200 && !signedIn) bad.push(url);
   }
+  if (rewrites) lines.push(`body: proof block re-applied ${rewrites} time(s) after a concurrent body edit, ${(await finalBody(flags.pr)).split(START).length - 1} marker(s) now`);
   return { code: bad.length ? 1 : 0, out: lines.join("\n"), err: bad.length ? `did not answer 200: ${bad.join(" ")}` : undefined };
 }
 
