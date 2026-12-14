@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - proof.mjs attach appends to the existing proof block
+
+A second `proof.mjs attach` on one PR replaced the `pstack-proof` block, so only the last call's pictures stayed in the body although every file reached the assets branch. `attach` now adds the new entries inside the existing block, after the earlier ones, and skips an entry whose image URL the block already holds, so a repeat run leaves the body unchanged.
+
 ## Unreleased - proof.mjs attach keeps a closing attribution line last
 
 `proof.mjs attach` appended the `pstack-proof` block to the end of a PR body, so a body whose last lines are the attribution (`🤖 Generated with ...` or `Co-Authored-By: ...`) no longer ended with it. `attach` now inserts a new block before that trailing attribution, and an existing block is still replaced in place, so a second run leaves the body unchanged.
