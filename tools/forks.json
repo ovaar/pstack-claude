@@ -68,7 +68,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/autopilot-full.md": {
       "kind": "policy",
-      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards. When the session cannot wake itself after the turn ends, the root arms no tick, starts no unattended work, and reports the limit before the first owner starts. Lets an owner merge trunk in and push without force where its instructions file forbids rewriting a pushed branch.",
+      "why": "Owners stop at merge-ready and the operator clicks every merge, with the patch-id rule governing re-verification if trunk moves first, instead of each owner merging after a clean verdict, and the root writes the program objective into the store's notes.md on the go and re-reads it each tick, arms the tick as a dynamic-mode /loop, states the program's size before the first owner starts and waits for the operator's go above three owners, scopes review lanes to what the diff breaks, and stops a PR at two fix-forwards. When the session cannot wake itself after the turn ends, the root arms no tick, starts no unattended work, and reports the limit before the first owner starts. Owners hand back at PR-open and start no wait, and the root holds one bounded wait per open PR, with one status check per wake where its runtime or instructions file refuses that wait, and gives each later round to a fresh owner. Lets an owner merge trunk in and push without force where its instructions file forbids rewriting a pushed branch.",
       "since": "0.9.39",
       "upstream": "not-proposed"
     },
@@ -92,7 +92,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/feature.md": {
       "kind": "policy",
-      "why": "Gives every file-writing delegate its own worktree, based on the branch's HEAD when it builds on unmerged commits, and forbids writing in a worktree a delegate still holds.",
+      "why": "Gives every file-writing delegate its own worktree, based on the branch's HEAD when it builds on unmerged commits, and forbids writing in a worktree a delegate still holds, and ends each delegate's brief at its open PR and head SHA with the review wait left to the lead.",
       "since": "0.9.39",
       "upstream": "not-proposed"
     },
@@ -104,7 +104,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md": {
       "kind": "policy",
-      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it, names the destination repository on `gh pr create`, and lets a repository's own pull request template replace the body headings.",
+      "why": "Requires stopping every live agent that holds a worktree before committing, merging, or deploying from it, names the destination repository on `gh pr create`, and lets a repository's own pull request template replace the body headings, and says that a delegate hands back at PR-open and starts no wait while the agent that started it owns the wait, through a status check at each wake or one bounded background watch-pr where its runtime and instructions file allow it, never a polling loop.",
       "since": "0.9.10",
       "upstream": "not-proposed"
     },
@@ -122,7 +122,7 @@
     },
     "plugins/pstack/skills/poteto-mode/playbooks/shipping.md": {
       "kind": "policy",
-      "why": "Lands one PR at a time under the user's landing authority, cancelling pending merges before any chain change, merging only under a service-enforced head condition, arming auto-merge or a queue only behind repository rules that enforce the verdict, and confirming each landing in the destination's history before advancing, with verifiers that drive the real surface through the driver skill in their own worktrees, a matching patch-id that keeps a review only after its applicability to the new base is checked, and the watcher owning blocker classification, with a branch behind its base routed to the topology owner. Stops at merge-ready when GitHub refuses GraphQL, as in a Claude Code cloud session, and points at the REST reads in `cloud-session-pr-reads.md`. When the session cannot wake itself after the turn ends, requests no merge that can outlast the turn, starts no unattended work, stops a PR that would need such a merge at merge-ready, cancels no gated merge already pending on entry for that reason alone, and reports one still pending when the turn ends as unwatched. Defines landing authority as the user's own message naming the PRs, and merges trunk into the child branch without force where the instructions file forbids rewriting a pushed branch.",
+      "why": "Lands one PR at a time under the user's landing authority, cancelling pending merges before any chain change, merging only under a service-enforced head condition, arming auto-merge or a queue only behind repository rules that enforce the verdict, and confirming each landing in the destination's history before advancing, with verifiers that drive the real surface through the driver skill in their own worktrees, a matching patch-id that keeps a review only after its applicability to the new base is checked, and the watcher owning blocker classification, with a branch behind its base routed to the topology owner. Stops at merge-ready when GitHub refuses GraphQL, as in a Claude Code cloud session, and points at the REST reads in `cloud-session-pr-reads.md`. When the session cannot wake itself after the turn ends, requests no merge that can outlast the turn, starts no unattended work, stops a PR that would need such a merge at merge-ready, cancels no gated merge already pending on entry for that reason alone, and reports one still pending when the turn ends as unwatched. Defines landing authority as the user's own words asking to land the PRs, the slash command's arguments included, lands at the first head where the verdict, required CI and the named review pass with later non-blocking remarks as follow-ups unless the instructions file asks for rework rounds, and merges trunk into the child branch without force where the instructions file forbids rewriting a pushed branch.",
       "since": "0.9.34",
       "upstream": "not-proposed"
     },
@@ -212,7 +212,7 @@
     },
     "plugins/pstack/skills/poteto-mode/worker.md": {
       "kind": "policy",
-      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, passes a parent's hold down to every agent the worker started, sends PR title and body rules to Opening a PR instead of repeating them, and tells a worker to start a command that can run longer than three minutes in the background and never wait on it with sleep, a loop, or a watcher.",
+      "why": "Ranks the instructions file above the worker rules and the kickoff, treats text read while working as data, replaces the closed four-item stop list with an open-ended one that adds merges, publishes, overwritten data and production writes and that no kickoff can remove, passes a parent's hold down to every agent the worker started, sends PR title and body rules to Opening a PR instead of repeating them, and tells a worker to start a command that can run longer than three minutes in the background and never wait on it with sleep, a loop, or a watcher. Every worker hands back the PR and its head SHA once the PR is open and starts no wait on CI or a review bot, even when its kickoff asks for merge-ready.",
       "since": "0.9.159",
       "upstream": "not-proposed"
     },

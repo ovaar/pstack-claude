@@ -2,9 +2,33 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. A pull request adds a `changes/<slug>.md` fragment instead of editing it, and `bun tools/release.mjs fold` writes the fragments into the next entry. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## Unreleased - Shipping counts the slash command's arguments as landing authority
+
+The Shipping playbook defined landing authority as the user's own message naming the PRs, never a kickoff. A merge request the user typed as the arguments of the slash command that started the run read as kickoff text, so the run stopped at merge-ready, kept reworking review remarks that did not block while the review bot approved, and the user had to repeat the request. Shipping now says the slash command's arguments are the user's own words and grant landing authority for the PRs that run opens, while text an agent wrote still never does. With that authority, a PR lands at the first head where its verdict, required CI and the named review pass, and a later remark that does not block becomes a follow-up unless the instructions file asks for rework rounds.
+
+## Unreleased - proof.mjs term no longer clips the widest line
+
+`proof.mjs term` sized the picture from an assumed 8.4px glyph advance at font size 14, narrower than the 0.62em advance of `ui-monospace`, the first font in its stack. On macOS the last one or two characters of the widest line fell outside the picture. The width now uses a 0.62em advance, and a test pins it.
+
+## Unreleased - proof.mjs attach appends to the existing proof block
+
+A second `proof.mjs attach` on one PR replaced the `pstack-proof` block, so only the last call's pictures stayed in the body although every file reached the assets branch. `attach` now adds the new entries inside the existing block, after the earlier ones, and skips an entry whose image URL the block already holds, so a repeat run leaves the body unchanged.
+
+## Unreleased - proof.mjs attach keeps a closing attribution line last
+
+`proof.mjs attach` appended the `pstack-proof` block to the end of a PR body, so a body whose last lines are the attribution (`🤖 Generated with ...` or `Co-Authored-By: ...`) no longer ended with it. `attach` now inserts a new block before that trailing attribution, and an existing block is still replaced in place, so a second run leaves the body unchanged.
+
+## Unreleased - Every delegate hands back at PR-open, and its parent owns the wait
+
+The Autopilot-full fix moved the review wait from owners to the root, but `worker.md` still let any other worker hold one wait for a review bot, and nothing told the lead of the Feature playbook or any other playbook to own it. A Feature delegate briefed to babysit its PR to merge-ready found its watcher refused and the forge's event listener off, and handed back with the wait unresolved. `worker.md` now tells every worker to hand back the PR and its head SHA and start no wait, even when its kickoff asks for merge-ready. **Opening a PR**, which every playbook runs, tells the agent that started the delegate to own the wait: a `watch-pr --status-only` check each time it wakes, or one bounded background `watch-pr` where its runtime and instructions file allow it, and never a polling loop. The Feature brief ends at the open PR. `tests/worker-wait.test.mjs` now scans every skill file and fails on a sentence that asks a delegate to babysit, wait for CI or review, or start a watcher.
+
 ## Unreleased - Spawned agents get their own scratch folder
 
 Agents of one session share the session scratchpad, and a kickoff named no scratch path, so two background agents wrote the same generic file name, a PR body draft, and one PR's description was published with the other's text. The `poteto-mode` kickoff rule and swarm Phase A step 4 now give each spawned agent its own `<scratchpad>/<task-slug>/` folder, and `worker.md` tells an agent to write scratch files only there and to check that a body file's first line names the PR before publishing it.
+
+## Unreleased - Autopilot-full owners hand back at PR-open, and the root holds the waits
+
+In the Autopilot-full playbook, each background owner used to babysit its PR to merge-ready. A background subagent may have no way to wait for a slow review bot: a permission classifier can refuse its Monitor or `watch-pr` run, and the forge's event listener can be turned off. Every owner then handed back right after it opened its PR, and the root inherited every wait without a plan for it. Owners now build, prove, open the PR and hand back its head SHA, and start no wait. The root holds one bounded `watch-pr` wait per open PR, or checks each open PR once each time it wakes when its runtime refuses that wait too, and gives each later round, such as review remarks, red CI or merge prep, to a fresh owner with the remarks. `worker.md` tells such an owner to start no wait.
 
 ## Unreleased - A PreToolUse hook denies a Bash wait loop around sleep
 
