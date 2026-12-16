@@ -388,6 +388,25 @@ describe("parseForks", () => {
   });
 });
 
+test("sync uses repository paths for nested exclusions, scoped rules, and fork ownership", () => {
+  const name = "skills/demo/SKILL.md";
+  const up = tree({ [name]: "upstream", "assets/icons/demo.svg": "icon" });
+  const local = tree({ [name]: "port edit" });
+  const rules = [parseRule({ pattern: "upstream", replacement: "derived", files: "^skills/demo/", rationale: "fixture" })];
+  const exclude = ["assets"];
+  expect(unmatchedRules(rules, [{ dir: up, exclude }])).toEqual([]);
+  const derived = new Set();
+  const report = syncComponent({
+    oldDir: up, newDir: up, localDir: local, rules, exclude, atPin: true, dryRun: true,
+    forks: new Map([[name, {}]]), derive: (rel, text) => { derived.add(rel); return text; },
+  });
+  expect([...derived]).toEqual([name]);
+  expect(report.excluded).toBe(1);
+  expect(report.undeclared).toEqual([]);
+  expect(report.stale).toEqual([]);
+  expect(report.forked.map(({ rel }) => rel)).toEqual([name]);
+});
+
 describe("unmatchedRules", () => {
   const rules = (...substitutions) =>
     parseSubstitutions({
@@ -1639,9 +1658,10 @@ describe("sync CLI", () => {
     const newSha = commit(newText);
 
     const port = join(root, "port");
-    for (const file of ["sync.mjs", "generate.mjs", "plugin.mjs", "runtimes.mjs", "validate-skills.mjs", "substitutions.json"]) {
-      cpSync(join(import.meta.dir, "../tools", file), join(port, "tools", file));
+    for (const file of ["sync.mjs", "generate.mjs", "plugin.mjs", "runtimes.mjs", "harnesses", "validate-skills.mjs", "substitutions.json"]) {
+      cpSync(join(import.meta.dir, "../tools", file), join(port, "tools", file), { recursive: true });
     }
+    cpSync(join(import.meta.dir, "../installer/lib/harnesses.mjs"), join(port, "installer/lib/harnesses.mjs"));
     symlinkSync(join(import.meta.dir, "../node_modules"), join(port, "node_modules"));
     cpSync(join(import.meta.dir, "../plugins/pstack/models.json"), join(port, "plugins/pstack/models.json"));
     mkdirSync(join(port, "plugins/pstack/skills"));

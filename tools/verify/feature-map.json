@@ -129,6 +129,8 @@
         "plugins/pstack/hooks/pre-tool-use.awk",
         "plugins/pstack/hooks/pre-tool-use.sh",
         "plugins/pstack/hooks/script-contracts.awk",
+        "plugins/pstack/hooks/session-start-agy-ignored.md",
+        "plugins/pstack/hooks/session-start-agy-sheet.md",
         "plugins/pstack/hooks/session-start-agy.md",
         "plugins/pstack/hooks/session-start-copilot-setup.md",
         "plugins/pstack/hooks/session-start-copilot-sheet.md",
@@ -138,6 +140,7 @@
         "plugins/pstack/hooks/session-start-muse.md",
         "plugins/pstack/hooks/session-start-opencode.md",
         "plugins/pstack/hooks/session-start.ps1",
+        "plugins/pstack/hooks/vibe-context.awk",
         "plugins/pstack/hooks/wait-loop-claude.awk",
         "plugins/pstack/hooks/wait-loop-guard.sh",
         "plugins/pstack/hooks/wait-loop.awk"
@@ -161,9 +164,11 @@
         "plugins/pstack/grok/**",
         "plugins/pstack/omp/**",
         "plugins/pstack/opencode/**",
-        "plugins/pstack/pi/**"
+        "plugins/pstack/pi/**",
+        "plugins/pstack/lib/**",
+        "plugins/pstack/vibe/**"
       ],
-      "reason": "Another runtime's build. This verifier drives Claude Code only."
+      "reason": "Another runtime's build, or the sheet reader in lib/ that only the other runtimes import. This verifier drives Claude Code only."
     },
     {
       "globs": [

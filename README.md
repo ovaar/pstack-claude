@@ -1,5 +1,7 @@
 # pstack
 
+![pstack — Plan, Delegate, Verify — supporting Claude Code, Codex, Pi, Copilot, OpenCode, Antigravity, Muse, Vibe, OMP, Kimi, Grok, MiniMax, and more.](assets/pstack-header.png)
+
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support-yellow?logo=buy-me-a-coffee&logoColor=white)](https://buymeacoffee.com/codenyer)
 [![Mentioned in Awesome Claude Code](https://awesome.re/mentioned-badge.svg)](https://github.com/hesreallyhim/awesome-claude-code)
 
@@ -11,7 +13,7 @@ For concurrency bugs and invariants that tests cannot reach, `/create-formal-ver
 
 ## Built for Claude Code
 
-This port translates upstream's Cursor skills for Claude Code before installation. [Upstream's Claude Code install](https://github.com/cursor/plugins/tree/ca782ed/harness/pstack/claude-code) asks agents to translate Cursor names at runtime, using extra tokens and relying on them to apply the mapping correctly. This port also adds a SessionStart hook that routes tasks to `poteto-mode`.
+This port translates upstream's Cursor skills for Claude Code before installation. [Upstream's Claude Code install](https://github.com/cursor/plugins/tree/b87eb86/harness/pstack/claude-code) asks agents to translate Cursor names at runtime, using extra tokens and relying on them to apply the mapping correctly. This port also adds a SessionStart hook that routes tasks to `poteto-mode`.
 
 ## Install
 
@@ -45,7 +47,7 @@ brew install michael-denyer/tap/open-pstack
 
 The shared `~/.agents/skills` directory (id `skills`) is never chosen by default, because Codex and OpenCode read it as well as their own plugin and would load each skill twice. Choose it for Gemini CLI, Prime Agent, or DeepSeek Harness.
 
-Muse, Grok Build, MiniMax Code, Antigravity, and the shared skills directory install from a local copy of the plugin, so no clone is needed. `open-pstack` stages the copy that ships with it at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, upgrade the installer (`npm update -g open-pstack` or `brew upgrade open-pstack`) and run `open-pstack` again. That refreshes the staged copy, so the shared skills links pick up the new version and any new skills. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
+Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, and the shared skills directory install from a local copy of the plugin, so no clone is needed. `open-pstack` stages the copy that ships with it at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, upgrade the installer (`npm update -g open-pstack` or `brew upgrade open-pstack`) and run `open-pstack` again. That refreshes the staged copy, so the skill links pick up the new version and any new skills. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
 
 ### One harness at a time
 
@@ -202,9 +204,7 @@ Or, without a clone: `npx open-pstack --only minimax`.
 <details>
 <summary><strong>OpenCode 2</strong></summary>
 
-Clone the repository, then add the absolute path to `plugins/pstack/opencode` to the existing `plugins` array in `~/.config/opencode/opencode.jsonc`. On Windows, use a path such as `C:/Users/name/pstack-claude/plugins/pstack/opencode`. Restart OpenCode after checkout updates.
-
-Alternatively, install, check, or update the native Git package:
+Install, check, or update the native Git package:
 
 ```bash
 opencode plugin add 'github:michael-denyer/pstack-claude#main'
@@ -220,6 +220,8 @@ The plugin registers `pstack-` skill IDs, registers the bundled agents as subage
 
 Or: `npx open-pstack --only opencode`.
 
+For local development, clone the repository, then add the absolute path to `plugins/pstack/opencode` to the existing `plugins` array in `~/.config/opencode/opencode.jsonc`. On Windows, use a path such as `C:/Users/name/pstack-claude/plugins/pstack/opencode`. Restart OpenCode after checkout updates.
+
 </details>
 
 <details>
@@ -228,18 +230,61 @@ Or: `npx open-pstack --only opencode`.
 Run in your terminal:
 
 ```shell
-git clone https://github.com/michael-denyer/pstack-claude
-cd pstack-claude
-stage=$(mktemp -d)
-cp -R plugins/pstack "$stage/pstack"
-rm -rf "$stage/pstack/agents"
-agy plugin install "$stage/pstack"
-rm -rf "$stage"
+npx open-pstack --only agy
 ```
 
-This installs the native Antigravity plugin bundle (`skills` and `SessionStart` routing hook) into `~/.gemini/config/plugins/pstack` without `agents/`. Antigravity bills plugin agents at the custom-agent rate ([antigravity-cli#1890](https://github.com/google-antigravity/antigravity-cli/issues/1890)), and [`agy-tools.md`](plugins/pstack/skills/poteto-mode/references/agy-tools.md) routes subagents through built-in `self` and `research` instead.
+Or from a local checkout (Node 20+):
 
-Or, without a clone: `npx open-pstack --only agy`.
+```shell
+git clone https://github.com/michael-denyer/pstack-claude
+cd pstack-claude
+node installer/bin/open-pstack.mjs --only agy
+```
+
+This stages a copy of `plugins/pstack` without top-level `agents/` and installs the native Antigravity plugin bundle (`skills` and `SessionStart` routing hook) into `~/.gemini/config/plugins/pstack`. Antigravity bills plugin agents at the custom-agent rate ([antigravity-cli#1890](https://github.com/google-antigravity/antigravity-cli/issues/1890)), and [`agy-tools.md`](plugins/pstack/skills/poteto-mode/references/agy-tools.md) routes subagents through built-in `self` and `research` instead.
+
+</details>
+
+<details>
+<summary><strong>Vibe</strong></summary>
+
+Run in your terminal:
+
+```shell
+npx open-pstack --only vibe
+```
+
+Or from a local checkout (Node 20+):
+
+```shell
+git clone https://github.com/michael-denyer/pstack-claude
+cd pstack-claude
+node installer/bin/open-pstack.mjs --only vibe
+```
+
+Vibe's native plugin format needs its manifest at the plugin root, so the installer stages the shared tree and overlays `vibe/plugin.json` and `vibe/ai.mistral.vibe/` at the root. The plugin then registers each skill as `pstack:<name>`, adds the poteto-mode mandate at session start, and loads the four bundled agents as subagent configurations. See the [Vibe mapping](plugins/pstack/skills/poteto-mode/references/vibe-tools.md).
+
+Vibe keeps its plugins under `$VIBE_HOME/plugins` when `VIBE_HOME` is set, and under `~/.vibe/plugins` otherwise. Set `VIBE_HOME` to an absolute path or one that starts with `~/`, or with `~\` on Windows. The installer and session-start hook expand a leading `~` and ignore any other relative value, printing a warning when they fall back to `~/.vibe`. To update, rerun `npx open-pstack --only vibe` (or `git pull` and `node installer/bin/open-pstack.mjs --only vibe`), which stages a fresh copy and swaps it in atomically, then run `/reload-plugins` in a session to pick up the change.
+
+</details>
+
+<a id="freehand"></a>
+<details>
+<summary><strong>Freehand</strong></summary>
+
+With [Freehand](https://github.com/microsoft/FreeHand#install) on your PATH, run:
+
+```shell
+npx open-pstack --only freehand
+```
+
+Or from a local checkout (Node 20+):
+
+```shell
+node installer/bin/open-pstack.mjs --only freehand
+```
+
+The installer links pstack's skills into `~/.freehand/skills/` or `$FREEHAND_HOME/skills/`. Use an absolute `FREEHAND_HOME` for a custom location that works from every project. Run `freehand skills` to confirm discovery, then enter `/poteto-mode` in a fresh session. The [Freehand mapping](plugins/pstack/skills/poteto-mode/references/freehand-tools.md) covers manual skill invocation and the limits on delegation and routing.
 
 </details>
 
@@ -277,7 +322,7 @@ Or, without a clone: `npx open-pstack --only skills`.
 
 ### Configure
 
-pstack provides automatic routing on Claude Code, Codex, GitHub Copilot, Muse, MiniMax Code, Antigravity, Pi, Kimi Code CLI, OMP, and OpenCode 2. The runtimes deliver the instruction at different points: Kimi adds it while the plugin is enabled, OMP adds it before each main-agent turn, and OpenCode adds it at each model step in root sessions. Grok Build exposes a routing hint through a skill description; the model may not follow it. Codex requires hook trust through `/hooks`, and Muse requires `muse plugins approve pstack`. Other harnesses have no automatic routing.
+pstack provides automatic routing on Claude Code, Codex, Pi, GitHub Copilot, Muse, MiniMax Code, Antigravity, OMP, Kimi Code CLI, OpenCode 2, and Vibe. The runtimes deliver the instruction at different points: Kimi adds it while the plugin is enabled, OMP adds it before each main-agent turn, and OpenCode adds it at each model step in root sessions. Grok Build exposes a routing hint through a skill description; the model may not follow it. Codex requires hook trust through `/hooks`, and Muse requires `muse plugins approve pstack`. Other harnesses have no automatic routing.
 
 Run `setup-pstack` to turn automatic routing on or off, change model defaults, or set a reasoning effort per role (`arena runners: opus @xhigh, fable @max`). On OMP, the session hook setting applies globally across profiles; on Kimi, enable or disable the plugin to control routing. See the [routing reference](docs/reference.md#automatic-routing).
 
