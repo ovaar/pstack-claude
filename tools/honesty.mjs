@@ -107,8 +107,8 @@ function git(dir, ...args) {
 }
 
 // A repository of its own holding the product paths of the tree under test
-// and the inventory S1 holds them to, committed, so that what the verifier snapshots is that tree and the
-// working tree it came from is never touched.
+// and the inventory S1 holds them to, committed, so that what the verifier
+// snapshots is that tree and the working tree it came from is never touched.
 function clone(snap, dir) {
   buildStage(snap, dir);
   const inventory = readInventory(snap);
