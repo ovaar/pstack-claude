@@ -377,9 +377,14 @@ const rules = [
     phrase: "Resolve the driver skill through [poteto-mode's Non-negotiables](../SKILL.md#non-negotiables).",
   },
   {
-    source: "#82 Shipping lands only with the user's landing authority, one confirmed landing at a time",
+    source: "#82 Shipping lands only with the user's landing authority",
     file: "poteto-mode/playbooks/shipping.md",
-    phrase: "Landing needs the user's landing authority, and each landing is confirmed before the next starts.",
+    phrase: "Landing needs the user's landing authority: the user's own words asking to land these PRs.",
+  },
+  {
+    source: "#82 Shipping confirms each landing before the next starts",
+    file: "poteto-mode/playbooks/shipping.md",
+    phrase: "Confirm each landing with step 4's readback before the next starts.",
   },
   {
     source: "#529 Shipping lands nothing when GitHub refuses GraphQL",

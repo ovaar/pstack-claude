@@ -51,8 +51,14 @@ jobs:
       # release, so anyone else's version bump fails. HEAD^1, not the event's
       # base SHA, which can be older than the base the merge commit was made
       # from and would show a release that landed on main as this PR's edit.
+      # A sync brings in every upstream release since the last one, so a
+      # sync/upstream-* branch of this repository and the push that merges it
+      # are left out.
       - name: Check VERSION and release headings change only in a release fold
-        if: ${{ !cancelled() }}
+        if: >-
+          ${{ !cancelled()
+          && !(startsWith(github.head_ref, 'sync/upstream-') && github.event.pull_request.head.repo.full_name == github.repository)
+          && !contains(github.event.head_commit.message, '/sync/upstream-') }}
         env:
           EVENT: ${{ github.event_name }}
           ASSOCIATION: ${{ github.event.pull_request.author_association }}
@@ -65,7 +71,7 @@ jobs:
           esac
       - name: Tool and invariant fixture tests
         if: ${{ !cancelled() && steps.install-pi.outcome == 'success' }}
-        run: bun test tests/*.test.mjs
+        run: bun test tests/*.test.mjs tests/verify/
 
   pi-tests:
     name: Pi extension tests

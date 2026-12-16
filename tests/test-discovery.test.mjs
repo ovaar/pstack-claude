@@ -25,12 +25,12 @@ test("a bare bun test at the root loads the same files as bun test tests/", () =
   expect(loadedFiles()).toBe(loadedFiles("tests/"));
 }, 30_000);
 
-// CI splits tests/ into top-level tests/*.test.mjs (Generated files current) and
+// CI splits tests/ into top-level tests/*.test.mjs plus tests/verify/ (Generated files current) and
 // tests/pi/ (Pi extension tests). Compare Bun's own discovery counts so any new
-// test extension (e.g. .spec.ts) or subdirectory outside tests/pi/ fails here.
-test("CI's tests/*.test.mjs + tests/pi/ split discovers every file bun test tests/ does", () => {
+// test extension (e.g. .spec.ts) or subdirectory outside those two fails here.
+test("CI's tests/*.test.mjs + tests/verify/ + tests/pi/ split discovers every file bun test tests/ does", () => {
   const topLevel = readdirSync(join(repoRoot, "tests"))
     .filter((name) => name.endsWith(".test.mjs"))
     .map((name) => `tests/${name}`);
-  expect(loadedFiles(...topLevel) + loadedFiles("tests/pi/")).toBe(loadedFiles("tests/"));
+  expect(loadedFiles(...topLevel, "tests/verify/") + loadedFiles("tests/pi/")).toBe(loadedFiles("tests/"));
 }, 30_000);
