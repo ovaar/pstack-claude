@@ -31,8 +31,8 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PRODUCT } from "./verify/paths.mjs";
-import { buildStage, gitEnv, snapshot } from "./verify/setup.mjs";
+import { INVENTORY, PRODUCT } from "./verify/paths.mjs";
+import { buildStage, gitEnv, readInventory, snapshot } from "./verify/setup.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");
@@ -106,11 +106,16 @@ function git(dir, ...args) {
   return result.stdout;
 }
 
-// A repository of its own holding the product paths of the tree under test,
-// committed, so that what the verifier snapshots is that tree and the
-// working tree it came from is never touched.
+// A repository of its own holding the product paths of the tree under test
+// and the inventory S1 holds them to, committed, so that what the verifier
+// snapshots is that tree and the working tree it came from is never touched.
 function clone(snap, dir) {
   buildStage(snap, dir);
+  const inventory = readInventory(snap);
+  if (inventory) {
+    mkdirSync(dirname(join(dir, INVENTORY)), { recursive: true });
+    writeFileSync(join(dir, INVENTORY), JSON.stringify(inventory));
+  }
   git(dir, "init", "--quiet");
   // A commit in a directory inside another repository would land there.
   if (realpathSync(git(dir, "rev-parse", "--absolute-git-dir").trim()) !== join(realpathSync(dir), ".git")) throw new Error(`${dir} is inside another repository`);
