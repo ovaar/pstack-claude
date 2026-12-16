@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PLUGIN } from "../../tools/plugin.mjs";
-import { CHECKS_DIR, FLOWS_DIR, listDir, loadDir } from "../../tools/verify/paths.mjs";
+import { CHECKS_DIR, FLOWS_DIR, INVENTORY, listDir, loadDir } from "../../tools/verify/paths.mjs";
 import { gitEnv } from "../../tools/verify/setup.mjs";
 import { sha256, stageHash, stageSeal } from "../../tools/verify/stage.mjs";
 import { FIXTURES } from "./scrub.mjs";
@@ -76,11 +76,21 @@ export function fixtureStage(dir, { skills = false, agents = [] } = {}) {
   return dir;
 }
 
+// The inventory of the tree the recordings were made of. The shipped one moves
+// with the plugin, and the recordings do not.
+function recordedInventory() {
+  const { skills, agents } = eventsOf(recorded("untouched.S1.validate"))[0].provides;
+  const bare = (names) => names.map((name) => name.slice(name.indexOf(":") + 1)).sort();
+  return { skills: bare(skills), agents: bare(agents) };
+}
+
 // A repository whose product paths are the fixture stage, so the recorded
 // traces are true of it, plus one file outside every watched path.
 export function productRepo() {
   const dir = fixtureStage(tempDir(), { skills: true });
   writeFileSync(join(dir, "README.md"), "not a product path\n");
+  mkdirSync(join(dir, "tools/verify"), { recursive: true });
+  writeFileSync(join(dir, INVENTORY), JSON.stringify(recordedInventory()));
   return commitAll(dir, "product");
 }
 
@@ -139,6 +149,7 @@ export function evidence({ checks, runs, skills, tree = { skills }, behavior = f
     stage,
     stage_hash: stageHash(stage),
     stage_seal: stageSeal(stage),
+    inventory: recordedInventory(),
     sandbox,
     cli: { path: "claude", real_path: "/opt/claude/2.1.332", sha256: "c".repeat(64), version: "2.1.332", stand_in: null, missing: false, required: false, problem: null },
     selection: { tier: "all", flow: null },

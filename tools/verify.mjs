@@ -48,7 +48,7 @@ import { check, TIERS } from "./verify/check.mjs";
 import { drive } from "./verify/drive.mjs";
 import { nextRound, prune, recordRound, writeEvidence } from "./verify/evidence.mjs";
 import { CHECKS_DIR, checkShape, FLOWS_DIR, flowShape, loadDir } from "./verify/paths.mjs";
-import { behaviorAccess, buildStage, caps, doctor, evidenceRoot, forgetProjects, plan, sandbox, sandboxBase, snapshot } from "./verify/setup.mjs";
+import { behaviorAccess, buildStage, caps, doctor, evidenceRoot, forgetProjects, plan, readInventory, sandbox, sandboxBase, snapshot } from "./verify/setup.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE = `usage: bun tools/verify.mjs [--tier ${TIERS.join("|")}|all] [--flow <id>] [--tree <checkout>] [--evidence <dir>] [--jobs 1-3] [--require-behavior]
@@ -129,6 +129,7 @@ async function verify(options) {
       stage,
       stage_hash: stageHash,
       stage_seal: stageSeal,
+      inventory: readInventory(snap),
       sandbox: base,
       cli,
       selection: { tier: options.tier, flow: options.flow },

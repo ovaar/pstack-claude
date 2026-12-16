@@ -24,14 +24,19 @@ export const JUDGE = [
 // What tells an agent to run the loop.
 export const STEERING = [".claude/skills/verify", ".agents/playbooks"];
 export const WATCHED = [...PRODUCT, ...JUDGE, ...STEERING];
-// The two files of JUDGE that the repository's own rules land in the same
+// The skills and agents S1 holds the tree to. Setup reads it from the tree
+// under test, so a commit is judged by the list it carries.
+export const INVENTORY = "tools/verify/inventory.json";
+// The files of JUDGE that the repository's own rules land in the same
 // pull request as product code, so the push gate's split rule leaves them out.
 // tests/verify/feature-map.test.mjs fails a product path no entry of the
 // feature map names, and fails a map glob that matches no product path, so a
-// new product path and its entry cannot land apart. CONTRIBUTING.md puts an
+// new product path and its entry cannot land apart. S1 fails a skill or agent
+// the inventory does not list, and one it lists that is gone, so neither can
+// those. CONTRIBUTING.md puts an
 // escapes.json entry in the pull request that fixes the bug. Nothing else of
 // JUDGE has to change with product code.
-export const LANDS_WITH_PRODUCT = ["tools/verify/feature-map.json", "tools/verify/escapes.json"];
+export const LANDS_WITH_PRODUCT = ["tools/verify/feature-map.json", "tools/verify/escapes.json", INVENTORY];
 
 // The most a run of the model tier may cost, in dollars, and the most model
 // calls it plans. Setup refuses a plan whose caps add up to more, and the
