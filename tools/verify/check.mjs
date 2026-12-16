@@ -244,6 +244,7 @@ function judge(id, check, setup, stage, dir) {
     assertions = check.assertions({
       trace: (name) => runs.find((run) => run.name === name)?.trace ?? missing(`the ${name} trace`),
       stage: stage.offered,
+      inventory: setup.inventory,
       missing,
     });
   } catch (error) {

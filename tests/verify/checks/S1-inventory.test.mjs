@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { check } from "../../../tools/verify/check.mjs";
 import { markdown } from "../../../tools/verify/evidence.mjs";
+import { INVENTORY } from "../../../tools/verify/paths.mjs";
 import { cleanup, evidence, shipped } from "../harness.mjs";
 
 const S1 = await shipped("S1");
@@ -163,12 +164,19 @@ describe("a file deleted from the tree that nothing names", () => {
 
 // The inventory is hand-written, so the real tree is held to it here, where
 // a change to either side gets a plain failure.
-test("the inventory in the check file is the plugin directory this checkout holds", async () => {
-  const names = (dir, keep) => readdirSync(join(import.meta.dir, "../../..", PLUGIN, dir)).filter(keep).map((file) => file.replace(/\.md$/, "")).sort();
-  const checkFile = readFileSync(join(import.meta.dir, "../../../tools/verify/checks/S1-inventory.mjs"), "utf8");
-  const listed = (name) => [...checkFile.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`))[1].matchAll(/"([^"]+)"/g)].map((each) => each[1]);
-  expect(listed("SKILLS")).toEqual(names("skills", (dir) => existsSync(join(import.meta.dir, "../../..", PLUGIN, "skills", dir, "SKILL.md"))));
-  expect(listed("AGENTS")).toEqual(names("agents", (file) => file.endsWith(".md")));
+test("tools/verify/inventory.json is the plugin directory this checkout holds", () => {
+  const root = join(import.meta.dir, "../../..");
+  const names = (dir, keep) => readdirSync(join(root, PLUGIN, dir)).filter(keep).map((file) => file.replace(/\.md$/, "")).sort();
+  expect(JSON.parse(readFileSync(join(root, INVENTORY), "utf8"))).toEqual({
+    skills: names("skills", (dir) => existsSync(join(root, PLUGIN, "skills", dir, "SKILL.md"))),
+    agents: names("agents", (file) => file.endsWith(".md")),
+  });
+});
+
+test("a judged tree without an inventory cannot pass", async () => {
+  const judged = await judge({ setup: { inventory: null } });
+  expect(judged.verdict).toBe("unobservable");
+  expect(judged.reason).toBe("tools/verify/inventory.json in the judged tree is missing");
 });
 
 test("a trace without the validator's document fails document", async () => {

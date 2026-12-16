@@ -274,7 +274,7 @@ test("product alone, a check alone, or neither, is not a split", async () => {
 });
 
 test("the files the repository lands with product code are exempt, and only those", () => {
-  expect(LANDS_WITH_PRODUCT).toEqual(["tools/verify/feature-map.json", "tools/verify/escapes.json"]);
+  expect(LANDS_WITH_PRODUCT).toEqual(["tools/verify/feature-map.json", "tools/verify/escapes.json", "tools/verify/inventory.json"]);
   for (const file of LANDS_WITH_PRODUCT) expect(crossing([PRODUCT_FILE, file])).toBeNull();
   expect(crossing([PRODUCT_FILE, "tools/verify/feature-map.json", CHECK_FILE])).toEqual({ product: PRODUCT_FILE, check: CHECK_FILE });
   expect(crossing([PRODUCT_FILE, "tools/verify/feature-map.json.bak"])).not.toBeNull();

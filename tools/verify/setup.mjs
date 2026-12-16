@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 
 import { SKILLS } from "../plugin.mjs";
-import { BUDGET_USD, MAX_MODEL_CALLS, PRODUCT, WATCHED } from "./paths.mjs";
+import { BUDGET_USD, INVENTORY, MAX_MODEL_CALLS, PRODUCT, WATCHED } from "./paths.mjs";
 import { SESSION_FILES, sha256, stageHash, stageSeal } from "./stage.mjs";
 
 const PIN = JSON.parse(readFileSync(new URL("./cli-pin.json", import.meta.url), "utf8"));
@@ -67,6 +67,14 @@ export function buildStage({ root, treeId }, dir) {
   // that with this one, so a symlinked directory is resolved first.
   const stage = realpathSync(dir);
   return { stage, stageHash: stageHash(stage), stageSeal: stageSeal(stage) };
+}
+
+// The inventory the tree under test carries, or null when it has none, which
+// the check that needs it reports. It is no product path, so it stays out of
+// the stage.
+export function readInventory({ root, treeId }) {
+  if (!git(root, ["ls-tree", treeId, "--", INVENTORY])) return null;
+  return JSON.parse(git(root, ["show", `${treeId}:${INVENTORY}`]));
 }
 
 // Where one verifier run keeps its sessions' directories. They are thrown
