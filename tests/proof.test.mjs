@@ -34,13 +34,21 @@ if (args[0] === "pr" && args[1] === "view") {
     body: pr.body,
   }));
 } else if (args[0] === "pr" && args[1] === "list") {
-  process.stdout.write(JSON.stringify(pr.open ?? []));
+  const listed = (pr.open ?? []).map((item) => ({ state: "OPEN", ...item }));
+  if (args[args.indexOf("--state") + 1] === "all") listed.push(...(pr.finished ?? []));
+  process.stdout.write(JSON.stringify(listed));
 } else if (args[0] === "api" && args[1].includes("/contents/")) {
   if (!pr.private) process.exit(1);
   process.stdout.write("0123abc\\n");
 } else if (args[0] === "api") {
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   fs.appendFileSync(path.join(dir, "writes.log"), JSON.stringify(input.body) + "\\n");
+  const finished = (pr.finished ?? []).find((item) => args.some((arg) => arg.endsWith("/pulls/" + item.number)));
+  if (finished) {
+    if (!pr.frozen) finished.body = input.body;
+    fs.writeFileSync(file, JSON.stringify(pr));
+    process.exit(0);
+  }
   const before = pr.body;
   pr.body = input.body;
   if (pr.clobber > 0) {
@@ -64,7 +72,7 @@ beforeAll(() => {
     hostname: "127.0.0.1",
     fetch(request) {
       if (forcedStatus) return new Response("", { status: forcedStatus });
-      const match = /^\/octo\/repo\/blob\/(pr-assets\/.*)$/.exec(new URL(request.url).pathname);
+      const match = /^\/octo\/repo\/blob\/((?:pr-assets|[0-9a-f]{40})\/.*)$/.exec(new URL(request.url).pathname);
       if (!match || !remoteDir) return new Response("", { status: 404 });
       const rest = decodeURIComponent(match[1]);
       for (let cut = rest.lastIndexOf("/"); cut > 0; cut = rest.lastIndexOf("/", cut - 1)) {
@@ -522,6 +530,16 @@ describe("prune", () => {
     const file = join(ctx.ghDir, "pr.json");
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), open: prs }));
   };
+  const finished = (...prs) => {
+    const file = join(ctx.ghDir, "pr.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), finished: prs }));
+  };
+  const finishedBodies = () => JSON.parse(readFileSync(join(ctx.ghDir, "pr.json"), "utf8")).finished.map((pr) => pr.body);
+  const served = async (body) => {
+    const urls = body.match(/https:\/\/github\.com\/[^\s)]+/g) ?? [];
+    return Promise.all(urls.map(async (link) => (await fetch(link.replace("https://github.com", webBase))).status));
+  };
+  const collectGarbage = () => bare("gc", "--quiet", "--prune=now");
   const prune = (task = "EL-9") => proof(["prune", "--repo", "octo/repo", "--task", task]);
 
   test("deletes the branch when no open PR body links into it, and leaves other branches", async () => {
@@ -594,6 +612,72 @@ describe("prune", () => {
     open();
     expect((await prune()).code).toBe(0);
     expect(tipOf("pr-assets/EL-9")).toBe("");
+  });
+
+  test("after the merge the branch goes and every picture in each finished PR body still loads", async () => {
+    expect((await proof([...attachArgs([ctx.files.png, "Shot"], [ctx.files.mp4, "Clip"]), "--task", "EL-9", "--dir", "EL-9"])).code).toBe(0);
+    const body = recordedBody();
+    finished({ number: 7, state: "MERGED", body }, { number: 8, state: "CLOSED", body }, { number: 9, state: "MERGED", body: "no proof" }, { number: 10, state: "MERGED", body: null });
+    expect(await served(body)).toEqual([200, 200]);
+    const result = await prune();
+    collectGarbage();
+    expect(tipOf("pr-assets/EL-9")).toBe("");
+    const bodies = finishedBodies();
+    expect(await served(bodies[0])).toEqual([200, 200]);
+    expect(await served(bodies[1])).toEqual([200, 200]);
+    expect(bodies.slice(2)).toEqual(["no proof", null]);
+    expect(bodies[0]).toContain("Shot");
+    expect(result.code).toBe(0);
+    expect(bare("for-each-ref", "refs/heads")).toBe("");
+  });
+
+  test("a second attach and prune of one task keeps the pictures of the first", async () => {
+    expect((await proof([...attachArgs([ctx.files.png, "Shot"]), "--task", "EL-9"])).code).toBe(0);
+    finished({ number: 8, state: "MERGED", body: recordedBody() });
+    expect((await prune()).code).toBe(0);
+    const [first] = finishedBodies();
+    const file = join(ctx.ghDir, "pr.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), body: "" }));
+    expect((await proof([...attachArgs([ctx.files.svg, "Term"]), "--task", "EL-9"])).code).toBe(0);
+    finished({ number: 8, state: "MERGED", body: first }, { number: 9, state: "MERGED", body: recordedBody() });
+    expect((await prune()).code).toBe(0);
+    collectGarbage();
+    expect(tipOf("pr-assets/EL-9")).toBe("");
+    for (const body of finishedBodies()) expect(await served(body)).toEqual([200]);
+  });
+
+  test("an open PR keeps the branch and leaves the merged PR's body alone", async () => {
+    expect((await proof([...attachArgs([ctx.files.png, "Shot"]), "--task", "EL-9"])).code).toBe(0);
+    const body = recordedBody();
+    open({ number: 3, body });
+    finished({ number: 7, state: "MERGED", body });
+    const result = await prune();
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("#3");
+    expect(result.err).not.toContain("#7");
+    expect(finishedBodies()).toEqual([body]);
+    expect(tipOf("pr-assets/EL-9")).not.toBe("");
+  });
+
+  test("a merged PR whose link prune cannot move keeps the branch", async () => {
+    seed("pr-assets/EL-9");
+    finished({ number: 7, state: "MERGED", body: "![a](https://raw.githubusercontent.com/octo/repo/pr-assets/EL-9/file.txt)" });
+    const result = await prune();
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("#7");
+    expect(tipOf("pr-assets/EL-9")).not.toBe("");
+    expect(writes()).toEqual([]);
+  });
+
+  test("a body write that does not stick keeps the branch", async () => {
+    expect((await proof([...attachArgs([ctx.files.png, "Shot"]), "--task", "EL-9"])).code).toBe(0);
+    finished({ number: 7, state: "MERGED", body: recordedBody() });
+    const file = join(ctx.ghDir, "pr.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), frozen: true }));
+    const result = await prune();
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("#7");
+    expect(await served(finishedBodies()[0])).toEqual([200]);
   });
 });
 
