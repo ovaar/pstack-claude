@@ -266,3 +266,58 @@ describe("--expect-app", () => {
     );
   });
 });
+
+describe("a PR that is already merged", () => {
+  type FakeFacts = NonNullable<Parameters<typeof fakeReader>[0]>["facts"];
+  const watch = async (facts: FakeFacts, ...flags: string[]) => {
+    const stdout: string[] = [];
+    const runtime = {
+      reader: fakeReader({ facts }),
+      deadline: new WatchDeadline(0, () => 0),
+      clock: {
+        now: () => 0,
+        observedAt: () => "2026-07-26T00:00:00.000Z",
+        async sleep() {
+          throw new Error("test unexpectedly slept");
+        },
+      },
+      stdout: (text: string) => stdout.push(text),
+      stderr: () => {},
+    } satisfies CliRuntime;
+    const code = await main(
+      ["--owner", "owner", "--repo", "repo", "--pr", "1", ...flags],
+      runtime
+    );
+    return { code, stdout: stdout.join("") };
+  };
+  const merged = {
+    state: "MERGED",
+    mergedAt: "2026-07-25T00:00:00Z",
+  } as const;
+
+  it("is called merged in the pretty verdict, where an open PR is called ready", async () => {
+    expect(
+      await watch(merged, "--pretty", "--expect-review", "reviewer")
+    ).toEqual({
+      code: 0,
+      stdout:
+        "MERGED: #1 is already merged; its checks and reviews were not read\nmergedAt=2026-07-25T00:00:00Z\n",
+    });
+    const open = await watch({}, "--pretty");
+    expect(open.code).toBe(0);
+    expect(open.stdout).toStartWith("READY: ");
+  });
+
+  it("keeps the READY kind and the merged-pr scope in JSON", async () => {
+    const { code, stdout } = await watch(merged);
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({
+      kind: "READY",
+      exitCode: 0,
+      scope: {
+        kind: "single",
+        pr: { kind: "merged-pr", mergedAt: "2026-07-25T00:00:00Z" },
+      },
+    });
+  });
+});
