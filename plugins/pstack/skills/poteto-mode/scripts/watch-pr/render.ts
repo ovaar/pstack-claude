@@ -187,6 +187,11 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
     case "BLOCKER":
       return `${renderBlocker(verdict.blocker)}\n`;
     case "READY": {
+      if (
+        verdict.scope.kind === "single" &&
+        verdict.scope.pr.kind === "merged-pr"
+      )
+        return `MERGED: #${verdict.scope.pr.context.number} is already merged; its checks and reviews were not read\nmergedAt=${verdict.scope.pr.mergedAt}\n`;
       const detail =
         verdict.scope.kind === "single" && verdict.scope.pr.kind === "ready-pr"
           ? `\nmergeStateStatus=${verdict.scope.pr.proof.ci.github.mergeStateStatus}\nreviewDecision=${verdict.scope.pr.proof.gate.reviewDecision}\nisDraft=${verdict.scope.pr.proof.gate.draft === "draft-allowed"}${verdict.scope.pr.proof.gate.draft === "draft-allowed" ? "\nnote=draft allowed (--allow-draft); leave draft \u2014 do not mark ready" : ""}${verdict.scope.pr.proof.ci.kind === "ci-none" ? "\nchecks=none reported on the head commit" : ""}${queuedWithoutRunsLines(verdict.scope.pr.proof.ci)}`
