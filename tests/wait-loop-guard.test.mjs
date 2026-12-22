@@ -63,6 +63,29 @@ describe("Claude Code wait-loop hook", () => {
     ["a bounded for loop with sleep", "for i in 1 2 3; do curl -s localhost && break; sleep 1; done"],
   ])("allows %s", (_, cmd) => expect(claude(cmd)).toEqual({ status: 0, out: "", err: "" }));
 
+  // Claude Code hands a Monitor call to this hook as a Bash call (tool_name "Bash"
+  // with the same command), so the check cannot tell the two apart and judges the
+  // loop itself: an attempt cap makes the loop exit, so it is allowed.
+  test.each([
+    ["an until loop with an attempt counter", "n=0; until [ -f done.flag ] || [ $n -ge 60 ]; do n=$((n+1)); sleep 5; done"],
+    ["a while loop with a counter bound", 'i=0; while pgrep -f "x --cov" >/dev/null && [ "$i" -lt 120 ]; do i=$((i+1)); sleep 5; done'],
+    ["an until loop with a $SECONDS deadline", "until [ -f done.flag ] || [ $SECONDS -ge 300 ]; do sleep 2; done"],
+    ["an arithmetic cap", "n=0; while ! [ -f done.flag ] && (( n++ < 60 )); do sleep 5; done"],
+  ])("allows %s", (_, cmd) => expect(claude(cmd)).toEqual({ status: 0, out: "", err: "" }));
+
+  test.each([
+    ["a cap that is never counted", "n=0; until [ -f done.flag ] || [ $n -ge 60 ]; do sleep 5; done"],
+    ["a counter with no cap", "n=0; until [ -f done.flag ]; do n=$((n+1)); sleep 5; done"],
+  ])("still denies %s", (_, cmd) => deniedClaude(claude(cmd)));
+
+  test("the refusal's own example loop is allowed", () => {
+    const reason = deniedClaude(claude(evidenceLoop));
+    const example = /for example `([^`]+)`/.exec(reason)?.[1];
+    expect(example).toBeDefined();
+    expect(claude(example)).toEqual({ status: 0, out: "", err: "" });
+    expect(copilot(example)).toEqual({ status: 0, out: "", err: "" });
+  });
+
   test("never decides on a tool other than Bash", () => {
     expect(claude(evidenceLoop, "Monitor")).toEqual({ status: 0, out: "", err: "" });
   });
