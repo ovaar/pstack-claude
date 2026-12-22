@@ -226,7 +226,7 @@ describe("attach", () => {
     expect(writes()).toHaveLength(4);
   });
 
-  test("a bot that drops a second attach's entry but keeps the earlier block gets the entry written again", async () => {
+  test("a bot that puts the earlier block back after a second attach gets the current set written again", async () => {
     expect((await proof(attachArgs([ctx.files.png, "First"]))).code).toBe(0);
     const first = recordedBody();
     writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body: first, clobber: 1 }));
@@ -235,7 +235,7 @@ describe("attach", () => {
     expect(result.err).toBe("");
     expect(result.code).toBe(0);
     const block = blockOf(recordedBody());
-    expect(block).toContain(`![First](${url("feat/shot", ctx.files.png, "shot.png")})`);
+    expect(block).not.toContain(`![First]`);
     expect(block).toContain(`![Second](${url("feat/shot", ctx.files.svg, "term.svg")})`);
     expect(result.out.split("\n").at(-1)).toBe("body: proof block re-applied 1 time(s) after a concurrent body edit, 1 marker(s) now");
   });
@@ -252,7 +252,7 @@ describe("attach", () => {
     expect(bare("rev-list", "--count", BR)).toBe("1");
   });
 
-  test("a different set extends the block in place and keeps the earlier files", async () => {
+  test("a different set replaces the block in place, drops the picture it no longer names, and keeps every file on the branch", async () => {
     expect((await proof(attachArgs([ctx.files.png, "First"]))).code).toBe(0);
     const first = recordedBody();
     const before = "Before the block\n\n";
@@ -266,12 +266,12 @@ describe("attach", () => {
     expect(body.endsWith(END + after)).toBe(true);
     expect(body.split(START)).toHaveLength(2);
     expect(blockOf(body)).toContain(`![Second](${url("feat/shot", ctx.files.svg, "term.svg")})`);
-    expect(blockOf(body)).toContain(`![First](${url("feat/shot", ctx.files.png, "shot.png")})`);
+    expect(blockOf(body)).not.toContain(`![First]`);
     expect(branchFiles().sort()).toEqual([`${hash12(ctx.files.png)}-shot.png`, `${hash12(ctx.files.svg)}-term.svg`].sort());
     expect(bare("rev-list", "--count", BR)).toBe("2");
   });
 
-  test("a second attach on the same PR appends its image inside the block and keeps the first, and a repeat adds nothing", async () => {
+  test("a rerun with the full set rewrites the block to exactly that set, in call order, and a repeat adds nothing", async () => {
     expect((await proof(attachArgs([ctx.files.png, "First"]))).code).toBe(0);
     const firstUrl = url("feat/shot", ctx.files.png, "shot.png");
     const secondUrl = url("feat/shot", ctx.files.svg, "term.svg");
@@ -279,7 +279,7 @@ describe("attach", () => {
     const after = "\n\nAfter the block\n";
     writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body: first + after }));
 
-    expect((await proof(attachArgs([ctx.files.svg, "Second"]))).code).toBe(0);
+    expect((await proof(attachArgs([ctx.files.svg, "Second"], [ctx.files.png, "First"]))).code).toBe(0);
     const body = recordedBody();
     expect(body.split(START)).toHaveLength(2);
     expect(body.split(END)).toHaveLength(2);
@@ -287,13 +287,28 @@ describe("attach", () => {
     const block = blockOf(body);
     const one = `First\n\n![First](${firstUrl})`;
     const two = `Second\n\n![Second](${secondUrl})`;
-    expect(block).toContain(one);
-    expect(block).toContain(two);
-    expect(block.indexOf(one)).toBeLessThan(block.indexOf(two));
+    expect(block.split(one)).toHaveLength(2);
+    expect(block.split(two)).toHaveLength(2);
+    expect(block.indexOf(two)).toBeLessThan(block.indexOf(one));
 
     writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body }));
-    expect((await proof(attachArgs([ctx.files.png, "First"], [ctx.files.svg, "Second"]))).code).toBe(0);
+    expect((await proof(attachArgs([ctx.files.svg, "Second"], [ctx.files.png, "First"]))).code).toBe(0);
     expect(recordedBody()).toBe(body);
+  });
+
+  test("a rerun that names only the new picture leaves the superseded one out of the block", async () => {
+    expect((await proof(attachArgs([ctx.files.png, "Old render"], [ctx.files.mp4, "Walkthrough"]))).code).toBe(0);
+    writeFileSync(join(ctx.ghDir, "pr.json"), JSON.stringify({ headRefName: "feat/shot", owner: "octo", repo: "repo", body: recordedBody() }));
+
+    expect((await proof(attachArgs([ctx.files.svg, "New render"], [ctx.files.mp4, "Walkthrough"]))).code).toBe(0);
+    const body = recordedBody();
+    const block = blockOf(body);
+    expect(body.split(START)).toHaveLength(2);
+    expect(block).not.toContain("Old render");
+    expect(block).not.toContain(url("feat/shot", ctx.files.png, "shot.png"));
+    expect(block).toContain(`![New render](${url("feat/shot", ctx.files.svg, "term.svg")})`);
+    expect(block).toContain(`[Walkthrough](${url("feat/shot", ctx.files.mp4, "clip.mp4")})`);
+    expect(branchFiles()).toContain(`${hash12(ctx.files.png)}-shot.png`);
   });
 
   test("an empty body gets the block alone, and the gap before an appended block is one blank line", async () => {
