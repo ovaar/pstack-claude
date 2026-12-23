@@ -9,8 +9,6 @@ import {
 } from "./github.ts";
 import { CloudSessionReader, FallbackGitHubReader } from "./cloud-reader.ts";
 import {
-  NO_CHECKS_CONFIRM_SECONDS,
-  reviewerKey,
   runQueued,
   deadlineVerdict,
   runSimple,
@@ -19,6 +17,8 @@ import {
   type WatchClock,
 } from "./policy.ts";
 import { renderJson, renderPretty } from "./render.ts";
+import { reviewerKey } from "./reviewers.ts";
+import { NO_CHECKS_CONFIRM_SECONDS } from "./snapshot-guards.ts";
 import type * as T from "./types.ts";
 import { nonEmpty, parsePrNumber } from "./types.ts";
 

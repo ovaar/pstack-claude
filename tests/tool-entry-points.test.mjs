@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { scratch } from "./scratch.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -15,17 +16,13 @@ test.each([
   ["sync.mjs", 2],
   ["release.mjs", 1],
 ])("%s runs when its path crosses a symlink", (tool, usageExit) => {
-  const dir = mkdtempSync(join(tmpdir(), "pstack-linked-repo-"));
-  try {
-    const linked = join(dir, "repo");
-    symlinkSync(repoRoot, linked);
-    const result = spawnSync("node", [join(linked, "tools", tool)], { encoding: "utf8" });
-    expect(result.error).toBeUndefined();
-    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: usageExit, stdout: "" });
-    expect(result.stderr).toContain(`tools/${tool}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = scratch("pstack-linked-repo-");
+  const linked = join(dir, "repo");
+  symlinkSync(repoRoot, linked);
+  const result = spawnSync("node", [join(linked, "tools", tool)], { encoding: "utf8" });
+  expect(result.error).toBeUndefined();
+  expect({ status: result.status, stdout: result.stdout }).toEqual({ status: usageExit, stdout: "" });
+  expect(result.stderr).toContain(`tools/${tool}`);
 });
 
 // Each skill script carries its own entry guard, because a skill ships without
@@ -47,7 +44,8 @@ function guardedSkillScripts() {
   return readdirSync(skillsRoot, { recursive: true })
     .map((path) => path.split(sep).join("/"))
     .filter((path) => path.endsWith(".mjs") && !path.includes("node_modules/"))
-    .filter((path) => readFileSync(join(skillsRoot, path), "utf8").includes("process.argv[1]"))
+    .filter((path) => !path.endsWith("/script-lib.mjs"))
+    .filter((path) => /invokedDirectly\(|process\.argv\[1\]/.test(readFileSync(join(skillsRoot, path), "utf8")))
     .sort();
 }
 
@@ -58,22 +56,18 @@ test("every skill script with an entry guard has a symlink case", () => {
 });
 
 test.each(Object.entries(skillScriptArgs))("%s runs when its path crosses a symlink", (script, args) => {
-  const dir = mkdtempSync(join(tmpdir(), "pstack-linked-repo-"));
-  try {
-    const cwd = join(dir, "cwd");
-    mkdirSync(cwd);
-    const linked = join(dir, "repo");
-    symlinkSync(repoRoot, linked);
-    const env = { PATH: process.env.PATH, HOME: cwd };
-    const run = (root) => {
-      const result = spawnSync("node", [join(root, "plugins", "pstack", "skills", script), ...args], { cwd, env, encoding: "utf8" });
-      expect(result.error).toBeUndefined();
-      return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-    };
-    const direct = run(repoRoot);
-    expect(direct.stdout + direct.stderr).not.toBe("");
-    expect(run(linked)).toEqual(direct);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = scratch("pstack-linked-repo-");
+  const cwd = join(dir, "cwd");
+  mkdirSync(cwd);
+  const linked = join(dir, "repo");
+  symlinkSync(repoRoot, linked);
+  const env = { PATH: process.env.PATH, HOME: cwd };
+  const run = (root) => {
+    const result = spawnSync("node", [join(root, "plugins", "pstack", "skills", script), ...args], { cwd, env, encoding: "utf8" });
+    expect(result.error).toBeUndefined();
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  };
+  const direct = run(repoRoot);
+  expect(direct.stdout + direct.stderr).not.toBe("");
+  expect(run(linked)).toEqual(direct);
 });
