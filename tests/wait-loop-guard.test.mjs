@@ -63,6 +63,14 @@ describe("Claude Code wait-loop hook", () => {
     ["a bounded for loop with sleep", "for i in 1 2 3; do curl -s localhost && break; sleep 1; done"],
   ])("allows %s", (_, cmd) => expect(claude(cmd)).toEqual({ status: 0, out: "", err: "" }));
 
+  test("the refusal's own example loop is allowed", () => {
+    const reason = deniedClaude(claude(evidenceLoop));
+    const example = /for example `([^`]+)`/.exec(reason)?.[1];
+    expect(example).toBeDefined();
+    expect(claude(example)).toEqual({ status: 0, out: "", err: "" });
+    expect(copilot(example)).toEqual({ status: 0, out: "", err: "" });
+  });
+
   test("never decides on a tool other than Bash", () => {
     expect(claude(evidenceLoop, "Monitor")).toEqual({ status: 0, out: "", err: "" });
   });

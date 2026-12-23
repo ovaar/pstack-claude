@@ -5,8 +5,8 @@
     {
       "op": "replace",
       "path": "plugins/pstack/hooks/session-start.sh",
-      "find": "[ \"$runtime\" != agy ] || printf '{}\\n'\n  exit 0",
-      "with": "[ \"$runtime\" != agy ] || printf '{}\\n'\n  exit 1"
+      "find": "    *) exit 0 ;;\n",
+      "with": "    *) exit 1 ;;\n"
     }
   ],
   "catches": {

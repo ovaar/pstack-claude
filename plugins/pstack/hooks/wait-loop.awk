@@ -11,7 +11,7 @@
 # so prose in a commit message or an echo does not trip the rule. A for loop,
 # and a lone `sleep 2`, are not loops around a wait and pass.
 function wait_loop(cmd,    head, tail, at) {
-  WAIT_LOOP_REASON = "pstack wait-loop check: a while or until loop around `sleep` waits by polling, and two such loops that match each other's `pgrep -f` pattern never exit. Run the long command itself with run_in_background and end the turn, because the runtime notifies you when it exits. To watch a process or a file, use the Monitor tool with a bounded until-loop. A single `sleep` and a `for` loop without a wait are allowed."
+  WAIT_LOOP_REASON = "pstack wait-loop check: a while or until loop around `sleep` waits by polling, and two such loops that match each other's `pgrep -f` pattern never exit. Run the long command itself with run_in_background and end the turn, because the runtime notifies you when it exits. To watch a process or a file, use the Monitor tool with a `for` loop that ends by itself, for example `for i in $(seq 60); do [ -f done.flag ] && break; sleep 5; done`. A single `sleep` and a `for` loop are allowed."
   at = match(cmd, /(^|[;&|({\n])[ \t]*(while|until)[ \t\n(!\[]/)
   if (!at) return 0
   tail = substr(cmd, at + RLENGTH)
