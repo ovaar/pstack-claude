@@ -9,8 +9,8 @@
 // no command itself.
 //
 // `attach` publishes each medium to the orphan branch `pr-assets/<task>` of the
-// PR's head repository, at `<hash12>-<basename>`, then adds links, skipping any the block already holds, to the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
-// body with `blob/...?raw=true` links. `--task` defaults to the PR's head branch;
+// PR's head repository, at `<hash12>-<basename>`, then writes the block between `<!-- pstack-proof -->` and `<!-- /pstack-proof -->` in the PR
+// body with `blob/...?raw=true` links to exactly the media of this call. A rerun replaces the block, so pass the full set each time and a picture left out drops from the body. `--task` defaults to the PR's head branch;
 // every PR of one task passes the same task and shares one branch. `--dir <folder>` puts the files under that folder of the branch
 // (`<folder>/<hash12>-<basename>`) for a repository whose convention names one; without it they sit at the branch root. The branch is built with git plumbing in a throwaway bare repository, so
 // attach runs from any folder and no checkout's working tree, index, HEAD or objects are touched. Files are only ever added, and a push that
@@ -30,9 +30,9 @@
 // github.com URLs.
 //
 // After the write, attach reads the body again after a short settle. A bot that
-// rewrites the body from an earlier copy can drop the block or the new entries in it,
-// so missing entries are written again, at most SETTLE_TRIES times, and entries still
-// missing exit 1.
+// rewrites the body from an earlier copy can drop the block or put an earlier one back,
+// so the block of this call is written again, at most SETTLE_TRIES times, and a block
+// still not in place exits 1.
 // The settle wait is skipped under PSTACK_PROOF_WEB_BASE.
 //
 // A private repository answers 404 to a request with no login, so a URL that
@@ -190,16 +190,6 @@ export function buildBlock(entries) {
   return [START, "## Proof", "", entries.map(entryText).join("\n\n"), END].join("\n");
 }
 
-// Adds entries to the block already in the body, after the ones there, and skips an entry whose URL the block holds.
-export function appendToBlock(body, entries) {
-  const start = body.indexOf(START);
-  const end = start === -1 ? -1 : body.indexOf(END, start);
-  if (end === -1) return mergeBody(body, buildBlock(entries));
-  const fresh = entries.filter(({ url }) => !body.slice(start, end).includes(url));
-  if (fresh.length === 0) return body;
-  return `${body.slice(0, end).trimEnd()}\n\n${fresh.map(entryText).join("\n\n")}\n${body.slice(end)}`;
-}
-
 // The closing attribution a PR body must end with: one or more trailing lines
 // that credit the tool, such as `🤖 Generated with ...` or `Co-Authored-By: ...`.
 const ATTRIBUTION_LINE = /^(?:🤖 Generated with\b|Co-Authored-By:)/i;
@@ -221,10 +211,22 @@ const joinWithGap = (head, next) => {
   return head + gap + next;
 };
 
+// A marker counts only on a line of its own, so prose that quotes one is left
+// alone. The last block wins, since attach writes it below the description.
+function findBlock(body) {
+  const lines = (marker) => [...body.matchAll(new RegExp(`^${marker}(?=[ \\t]*\\r?$)`, "gm"))].map((m) => m.index);
+  const ends = lines(END);
+  for (const start of lines(START).reverse()) {
+    const end = ends.find((at) => at > start);
+    if (end !== undefined) return { start, end: end + END.length };
+  }
+  return null;
+}
+
+// Writes the block of the current call over the one in the body, so a picture the call no longer names leaves the body.
 export function mergeBody(body, block) {
-  const start = body.indexOf(START);
-  const end = start === -1 ? -1 : body.indexOf(END, start);
-  if (start !== -1 && end !== -1) return body.slice(0, start) + block + body.slice(end + END.length);
+  const found = findBlock(body);
+  if (found) return body.slice(0, found.start) + block + body.slice(found.end);
   const { head, tail } = splitAttribution(body);
   return tail === "" ? joinWithGap(body, block) : joinWithGap(joinWithGap(head, block), tail);
 }
@@ -447,7 +449,7 @@ async function attach(flags) {
     runFail(`push to ${branch} failed: ${firstLine(error)}`);
   }
 
-  const merged = appendToBlock(view.body ?? "", entries);
+  const merged = mergeBody(view.body ?? "", buildBlock(entries));
   if (merged !== (view.body ?? "")) writePrBody(pr, merged);
 
   const base = process.env.PSTACK_PROOF_WEB_BASE;
@@ -456,7 +458,7 @@ async function attach(flags) {
     if (!base) await new Promise((done) => setTimeout(done, SETTLE_WAIT_MS));
     const fresh = tolerate(() => JSON.parse(run("gh", ["pr", "view", flags.pr, "--json", "body"])).body ?? "");
     if (fresh === null) runFail(`gh could not read the body of ${flags.pr} again`);
-    const repaired = appendToBlock(fresh, entries);
+    const repaired = mergeBody(fresh, buildBlock(entries));
     if (repaired === fresh) break;
     if (settle === SETTLE_TRIES) runFail(`the proof block of ${flags.pr} was dropped by a concurrent body edit ${SETTLE_TRIES} times`);
     writePrBody(pr, repaired);
