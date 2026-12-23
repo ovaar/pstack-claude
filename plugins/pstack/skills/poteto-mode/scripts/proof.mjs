@@ -206,11 +206,22 @@ const joinWithGap = (head, next) => {
   return head + gap + next;
 };
 
+// A marker counts only on a line of its own, so prose that quotes one is left
+// alone. The last block wins, since attach writes it below the description.
+function findBlock(body) {
+  const lines = (marker) => [...body.matchAll(new RegExp(`^${marker}(?=[ \\t]*\\r?$)`, "gm"))].map((m) => m.index);
+  const ends = lines(END);
+  for (const start of lines(START).reverse()) {
+    const end = ends.find((at) => at > start);
+    if (end !== undefined) return { start, end: end + END.length };
+  }
+  return null;
+}
+
 // Writes the block of the current call over the one in the body, so a picture the call no longer names leaves the body.
 export function mergeBody(body, block) {
-  const start = body.indexOf(START);
-  const end = start === -1 ? -1 : body.indexOf(END, start);
-  if (start !== -1 && end !== -1) return body.slice(0, start) + block + body.slice(end + END.length);
+  const found = findBlock(body);
+  if (found) return body.slice(0, found.start) + block + body.slice(found.end);
   const { head, tail } = splitAttribution(body);
   return tail === "" ? joinWithGap(body, block) : joinWithGap(joinWithGap(head, block), tail);
 }

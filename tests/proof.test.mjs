@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { buildBlock, mergeBody } from "../plugins/pstack/skills/poteto-mode/scripts/proof.mjs";
+
 const repoRoot = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 const poteto = join(repoRoot, "plugins/pstack/skills/poteto-mode");
 const script = join(poteto, "scripts/proof.mjs");
@@ -309,6 +311,15 @@ describe("attach", () => {
     expect(block).toContain(`![New render](${url("feat/shot", ctx.files.svg, "term.svg")})`);
     expect(block).toContain(`[Walkthrough](${url("feat/shot", ctx.files.mp4, "clip.mp4")})`);
     expect(branchFiles()).toContain(`${hash12(ctx.files.png)}-shot.png`);
+  });
+
+  test("a body that quotes the markers in prose keeps everything around the block", () => {
+    const quoted = "The `<!-- pstack-proof -->` block ends at `<!-- /pstack-proof -->`.\r\nIt starts at <!-- pstack-proof -->\n\n## Verification\n\nkeep me";
+    const first = mergeBody(quoted, buildBlock([]));
+    expect(first).toStartWith(quoted);
+    expect(mergeBody(first, buildBlock([]))).toBe(first);
+    const edited = first.replaceAll("\n", "\r\n");
+    expect(mergeBody(edited, "new")).toBe(edited.slice(0, edited.lastIndexOf("<!-- pstack-proof -->")) + "new");
   });
 
   test("an empty body gets the block alone, and the gap before an appended block is one blank line", async () => {
