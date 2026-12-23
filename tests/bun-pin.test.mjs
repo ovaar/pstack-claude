@@ -4,7 +4,7 @@ import { bunPins, bunTooOld, bunTooOldMessage } from "../tools/bun-pin.mjs";
 
 test("every setup-bun step in CI pins the same bun", () => {
   const pins = bunPins();
-  expect(pins).toHaveLength(13);
+  expect(pins).toHaveLength(12);
   expect(new Set(pins).size).toBe(1);
 });
 
