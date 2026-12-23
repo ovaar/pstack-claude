@@ -19,6 +19,11 @@
 // `prune` deletes `pr-assets/<task>` once no open PR body in the repository
 // links into it. Like attach, it runs from any folder. It keeps the branch and exits 1 naming the open PRs
 // otherwise, and exits 0 when the branch is already gone.
+// The body of a merged or closed PR is a lasting record, so before the delete
+// prune pins the branch's commit at `refs/pr-assets/<task>/<commit>`, which no
+// branch list or default fetch shows, and points those bodies' links at that
+// commit. It keeps the branch and exits 1 when a body still names the branch
+// after that, such as one whose link has a form attach does not write.
 //
 // Test seam: PSTACK_PROOF_WEB_BASE replaces `https://github.com` in the final
 // URL check only, and makes its retries skip the wait. The body keeps the real
@@ -298,7 +303,7 @@ export function parsePr(url) {
 // ---- attach: git and gh ----
 
 const run = (command, args, { input } = {}) =>
-  execFileSync(command, args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+  execFileSync(command, args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 512 * 1024 * 1024 });
 
 // Git prints a hook's or the remote's runtime warnings, its own hints and a generic
 // "failed to push" line around the real reason, so skip those and report what is left.
@@ -411,6 +416,14 @@ async function status(url, base) {
 const onBranch = ({ owner, repo }, branch, path) =>
   tolerate(() => run("gh", ["api", `repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${branch}`, "--jq", ".sha"]).trim()) ? true : false;
 
+function writePrBody({ owner, repo, number }, body) {
+  try {
+    run("gh", ["api", "--method", "PATCH", `repos/${owner}/${repo}/pulls/${number}`, "--input", "-"], { input: JSON.stringify({ body }) });
+  } catch (error) {
+    runFail(`gh could not write the body of https://github.com/${owner}/${repo}/pull/${number}: ${firstLine(error)}`);
+  }
+}
+
 const finalBody = async (pr) => tolerate(() => JSON.parse(run("gh", ["pr", "view", pr, "--json", "body"])).body ?? "") ?? "";
 
 async function attach(flags) {
@@ -436,15 +449,8 @@ async function attach(flags) {
     runFail(`push to ${branch} failed: ${firstLine(error)}`);
   }
 
-  const writeBody = (body) => {
-    try {
-      run("gh", ["api", "--method", "PATCH", `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}`, "--input", "-"], { input: JSON.stringify({ body }) });
-    } catch (error) {
-      runFail(`gh could not write the body of ${flags.pr}: ${firstLine(error)}`);
-    }
-  };
   const merged = mergeBody(view.body ?? "", buildBlock(entries));
-  if (merged !== (view.body ?? "")) writeBody(merged);
+  if (merged !== (view.body ?? "")) writePrBody(pr, merged);
 
   const base = process.env.PSTACK_PROOF_WEB_BASE;
   let rewrites = 0;
@@ -455,7 +461,7 @@ async function attach(flags) {
     const repaired = mergeBody(fresh, buildBlock(entries));
     if (repaired === fresh) break;
     if (settle === SETTLE_TRIES) runFail(`the proof block of ${flags.pr} was dropped by a concurrent body edit ${SETTLE_TRIES} times`);
-    writeBody(repaired);
+    writePrBody(pr, repaired);
     rewrites++;
   }
 
@@ -483,22 +489,43 @@ function prune(flags) {
     runFail(`could not read ${branch} on ${flags.repo}: ${firstLine(error)}`);
   }
   if (!tip) return { code: 0, out: `${branch} is not on ${flags.repo}` };
-  let open;
-  try {
-    open = JSON.parse(run("gh", ["pr", "list", "--repo", flags.repo, "--state", "open", "--limit", "1000", "--json", "number,body"]));
-  } catch (error) {
-    runFail(`gh could not list the open PRs of ${flags.repo}: ${firstLine(error)}`);
+  const linking = () => {
+    try {
+      const all = JSON.parse(run("gh", ["pr", "list", "--repo", flags.repo, "--state", "all", "--limit", "1000000", "--json", "number,body,state"]));
+      return all.filter((pr) => (pr.body ?? "").includes(`${branch}/`));
+    } catch (error) {
+      runFail(`gh could not list the PRs of ${flags.repo}: ${firstLine(error)}`);
+    }
+  };
+  const kept = (why, prs) => ({ code: 1, err: `kept ${branch}, ${why}: ${prs.map((pr) => `#${pr.number}`).join(" ")}` });
+  const links = linking();
+  const open = links.filter((pr) => pr.state === "OPEN");
+  if (open.length) return kept("open PRs still link to it", open);
+  if (links.length) {
+    const blob = `https://github.com/${owner}/${repo}/blob/`;
+    const moved = links.map((pr) => ({ ...pr, body: pr.body.replaceAll(`${blob}${branch}/`, `${blob}${tip}/`) }));
+    const stuck = moved.filter((pr) => pr.body.includes(`${branch}/`));
+    if (stuck.length) return kept("cannot move every mention of it in these PRs to a commit link", stuck);
+    try {
+      withScratchGit((git) => {
+        git(["fetch", "--quiet", url, `refs/heads/${branch}`]);
+        git(["push", "--quiet", "--no-verify", url, `${tip}:refs/${branch}/${tip}`]);
+      });
+    } catch (error) {
+      runFail(`kept ${branch}, could not pin its commit: ${firstLine(error)}`);
+    }
+    for (const { number, body } of moved) writePrBody({ owner, repo, number }, body);
+    const left = linking();
+    if (left.length) return kept("PRs link to it again after their links were moved", left);
   }
-  const marker = `${branch}/`;
-  const holding = open.filter((pr) => (pr.body ?? "").includes(marker)).map((pr) => `#${pr.number}`);
-  if (holding.length) return { code: 1, err: `kept ${branch}, open PRs still link to it: ${holding.join(" ")}` };
   try {
     withScratchGit((git) => git(["push", "--quiet", "--no-verify", url, "--delete", `refs/heads/${branch}`]));
   } catch (error) {
     if (tolerate(() => remoteTip(url, branch)) === null) return { code: 0, out: `${branch} is not on ${flags.repo}` };
     runFail(`could not delete ${branch}: ${firstLine(error)}`);
   }
-  return { code: 0, out: `deleted ${branch} on ${flags.repo}` };
+  const pinned = links.length ? `, its pictures in ${links.map((pr) => `#${pr.number}`).join(" ")} now load from refs/${branch}/${tip}` : "";
+  return { code: 0, out: `deleted ${branch} on ${flags.repo}${pinned}` };
 }
 
 function term(flags) {
