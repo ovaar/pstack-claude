@@ -80,6 +80,18 @@
       "rationale": "names upstream's retired Grok default without a Cursor slug pattern"
     },
     {
+      "pattern": "With no path, before any other work, search ",
+      "files": "^agents/poteto-agent\\.md$",
+      "replacement": "With no path, before any other work, load `pstack:poteto-mode` with the `Skill` tool, whose result also names the skill's base directory. If you cannot load it that way, search ",
+      "rationale": "Cursor hides poteto-mode from a delegate's catalog, so upstream searches its plugin directory; Claude Code lists the skill, and a plugin loaded from a local directory has no copy in the plugin cache"
+    },
+    {
+      "pattern": "Your skill catalog hides this skill, so a missing catalog entry does not mean pstack is absent. If no such file exists, stop",
+      "files": "^agents/poteto-agent\\.md$",
+      "replacement": "If no such file exists either, stop",
+      "rationale": "the port forbids disable-model-invocation, so Claude Code's catalog lists poteto-mode"
+    },
+    {
       "regex": "\\nmodel: (?:claude|gpt|grok|gemini|composer)-[^\\n]+",
       "files": "^agents/poteto-agent\\.md$",
       "replacement": "",
