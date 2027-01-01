@@ -85,6 +85,44 @@ describe("Claude Code wait-loop hook", () => {
   });
 });
 
+describe("a heredoc written to a file", () => {
+  const program = "const end = Date.now() + 5000;\nwhile (Date.now() < end) {\n  await new Promise((r) => { sleep = setTimeout(r, 100); });\n}";
+  const ruby = "while Time.now < deadline\n  sleep 0.5\nend";
+  const sh = "while true; do sleep 1; done";
+  const write = (head, body, end = "EOF") => `${head}\n${body}\n${end}`;
+  const allowed = { status: 0, out: "", err: "" };
+
+  test.each([
+    ["cat > file <<'EOF'", write("cat > poll.mjs <<'EOF'", program)],
+    ["the redirect after the heredoc", write('cat <<"EOF" >> "$DIR/poll.rb"', ruby)],
+    ["tee with a dash heredoc", write("tee poll.rb <<-'EOF' >/dev/null", ruby, "\tEOF")],
+    ["an unquoted body with no substitution", write("cd /work && cat > poll.rb <<EOF", ruby)],
+    ["then run with its own interpreter", `${write("cat > poll.mjs <<'EOF'", program)}\nnode poll.mjs`],
+    ["a shell script that is only written", write("cat > wait.sh <<'EOF'", sh)],
+  ])("is not a loop: %s", (_, cmd) => {
+    expect(claude(cmd)).toEqual(allowed);
+    expect(copilot(cmd)).toEqual(allowed);
+  });
+
+  const script = write("cat > w.sh <<'EOF'", sh);
+  test.each([
+    ["fed to bash", write("bash <<EOF", sh)],
+    ["fed to bash with its output in a file", write("bash <<'EOF' > log", sh)],
+    ["fed to a remote shell", write("ssh host <<'EOF' > log", sh)],
+    ["piped from cat to a shell", write("cat <<'EOF' | bash > log", sh)],
+    ["not redirected anywhere", write("cat <<'EOF'", sh)],
+    ["written then run with bash", `${script}\nbash w.sh`],
+    ["written then run on the same line", write("cat > w.sh <<'EOF' && sh ./w.sh", sh)],
+    ["written then sourced", `${script}\n. ./w.sh`],
+    ["written then made executable", `${script}\nchmod +x w.sh && ./w.sh`],
+    ["written then executed by path", `${script}\ntimeout 60 ./w.sh`],
+    ["written then run through a variable", `f=w.sh\n${write('cat > "$f" <<\'EOF\'', sh)}\nbash "$f"`],
+    ["an unquoted body that substitutes a loop", write("cat > out <<EOF", `$(${sh})`)],
+    ["a loop after the heredoc", `${write("cat > note <<'EOF'", "text")}\n${sh}`],
+    ["a heredoc with no terminator", `cat > w.sh <<'EOF'\n${sh}`],
+  ])("is still denied when %s", (_, cmd) => deniedClaude(claude(cmd)));
+});
+
 describe("GitHub Copilot wait-loop rule", () => {
   test("denies the pgrep wait loop and names the fix", () => {
     const r = copilot(evidenceLoop);
