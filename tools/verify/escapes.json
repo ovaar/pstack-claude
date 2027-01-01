@@ -1,3 +1,9 @@
 {
-  "escapes": []
+  "escapes": [
+    {
+      "version": "0.9.86",
+      "description": "A poteto-agent delegate given no skill path searched only the plugin cache and stopped, although the Skill tool listed poteto-mode, when pstack was loaded from a local directory.",
+      "caught_by": "tests/sync-rules.test.mjs"
+    }
+  ]
 }
